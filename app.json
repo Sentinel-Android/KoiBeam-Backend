@@ -1,0 +1,51 @@
+{
+  "name": "KoiBeam WebRTC",
+  "description": "Private one-to-one pairing for KoiBeam screen casting",
+  "env": {
+    "HOST_API_TOKEN": {
+      "description": "Private host key for Windows app invites and browser invites on either device",
+      "generator": "secret"
+    },
+    "PUBLIC_ORIGIN": {
+      "description": "Your HTTPS origin, without a trailing slash",
+      "required": false
+    },
+    "ICE_SERVERS_JSON": {
+      "value": "[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]",
+      "description": "Optional RTCIceServer array"
+    },
+    "TURN_URLS": {
+      "description": "Comma-separated URLs of your TURN relay",
+      "required": false
+    },
+    "TURN_SHARED_SECRET": {
+      "description": "Matches your coturn static-auth-secret",
+      "required": false
+    },
+    "MAX_ROOMS": {
+      "description": "Maximum simultaneous invitations and negotiations",
+      "value": "100",
+      "required": false
+    },
+    "TURN_CREDENTIAL_TTL": {
+      "description": "Lifetime in seconds of temporary coturn credentials",
+      "value": "7200",
+      "required": false
+    },
+    "INVITE_TTL": {
+      "description": "Time to join a fresh invitation, in seconds (15 to 300)",
+      "value": "120",
+      "required": false
+    }
+  },
+  "formation": {
+    "web": {
+      "quantity": 1
+    }
+  },
+  "buildpacks": [
+    {
+      "url": "heroku/java"
+    }
+  ]
+}

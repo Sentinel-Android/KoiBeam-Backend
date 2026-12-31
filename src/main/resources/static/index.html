@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fff4f1" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="KoiBeam" />
+    <title>KoiBeam · Browser receiver</title>
+    <link rel="icon" href="/koi.png" />
+    <link rel="apple-touch-icon" href="/koi.png" />
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/player.js" defer></script>
+    <script src="/controls.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img alt="" src="/koi.png" />KoiBeam</div>
+      <div class="right">
+        <span class="tag" id="platform">Browser</span
+        ><button id="theme" class="plain" aria-label="Switch appearance" title="Switch appearance">
+          <i data-icon="theme"></i><span>System</span>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section id="welcome">
+        <div class="intro">
+          <div class="illustration" aria-hidden="true">
+            <svg viewBox="0 0 420 242" xmlns="http://www.w3.org/2000/svg">
+              <g fill="none" stroke="currentColor" stroke-width="1.3" opacity=".23">
+                <ellipse cx="205" cy="180" rx="196" ry="55" />
+                <ellipse cx="205" cy="180" rx="163" ry="44" />
+                <ellipse cx="205" cy="180" rx="130" ry="33" />
+              </g>
+              <rect x="58" y="29" width="258" height="158" rx="14" fill="var(--ink)" />
+              <rect x="64" y="35" width="246" height="146" rx="9" fill="var(--tint)" />
+              <g fill="currentColor" opacity=".12">
+                <path
+                  d="M64 144 Q110 98 172 132 T310 122 L310 174 Q310 181 300 181 H72 Q64 181 64 173 Z"
+                />
+                <path d="M64 162 Q118 117 173 148 T310 136 V174Q310 181 300 181H72Q64 181 64 173Z" />
+              </g>
+              <circle cx="187" cy="105" r="54" fill="white" />
+              <image href="/koi.png" x="141" y="59" width="92" height="92" />
+              <path d="M37 183 H337 L330 190 Q328 194 321 194 H51 Q45 194 43 190Z" fill="var(--ink)" />
+              <path d="M156 183h58l-4 4h-50Z" fill="var(--muted)" />
+              <g transform="rotate(9 325 140)">
+                <rect
+                  x="278"
+                  y="70"
+                  width="88"
+                  height="149"
+                  rx="15"
+                  fill="var(--surface)"
+                  stroke="var(--surface)"
+                  stroke-width="7"
+                />
+                <rect x="278" y="70" width="88" height="149" rx="15" fill="var(--ink)" />
+                <rect x="283" y="75" width="78" height="139" rx="11" fill="var(--primary)" />
+                <rect x="307" y="78" width="30" height="7" rx="4" fill="var(--ink)" />
+                <path d="M315 131 L315 160 L337 145Z" fill="var(--label)" />
+                <path d="M308 209h28" stroke="var(--label)" stroke-linecap="round" stroke-width="2" />
+              </g>
+              <g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+                <path d="M328 53q13 0 16 11" />
+                <path d="M329 41q22 0 27 18" />
+                <path d="M330 29q30 0 38 25" />
+              </g>
+            </svg>
+          </div>
+          <div class="hint">
+            <i data-icon="shield"></i><span>Only devices you approve can join.</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="eyebrow"><i data-icon="cast"></i>Browser receiver</div>
+          <form id="join">
+            <h1>Join a cast</h1>
+            <p>
+              On your PC or Android phone, select <b>WebRTC → Browser</b> in KoiBeam and create an
+              invite.
+            </p>
+            <label for="code">Invite code</label>
+            <input
+              id="code"
+              maxlength="30"
+              autocomplete="off"
+              autocapitalize="characters"
+              aria-describedby="notice"
+              placeholder="XXXX XXXX XXXX"
+              spellcheck="false"
+            />
+            <button class="primary" id="connect"><i data-icon="link"></i>Connect</button>
+          </form>
+          <section id="progress" hidden>
+            <h1 id="step">Connecting…</h1>
+            <p id="instruction"></p>
+            <div id="numbers" hidden></div>
+            <p id="privilege"></p>
+            <button id="accept" class="primary" hidden>
+              <i data-icon="check"></i>Codes match · Receive
+            </button>
+            <button id="cancel">Cancel</button>
+          </section>
+          <p id="notice" role="alert" hidden></p>
+        </div>
+      </section>
+      <section id="viewer" hidden>
+        <div class="topline">
+          <h2 id="source">Receiving screen</h2>
+          <span class="tag" id="route">WebRTC</span>
+          <span id="metrics" aria-live="off">Waiting for video</span>
+        </div>
+        <div id="stage">
+          <div id="screen" tabindex="0" role="application" aria-label="Shared screen">
+            <video id="movie" muted playsinline webkit-playsinline disablepictureinpicture></video>
+            <div id="mapped"></div>
+          </div>
+          <div id="pad" hidden></div>
+          <div id="signal" role="status">Waiting for video</div>
+          <button id="reveal" aria-label="Show session controls" hidden><i data-icon="menu"></i></button>
+          <div id="drawer" hidden>
+            <div class="topline">
+              <h2 id="panelTitle">Controls</h2>
+              <button class="plain" id="closePanel" aria-label="Close panel">
+                <i data-icon="close"></i>
+              </button>
+            </div>
+            <div id="tools"></div>
+          </div>
+          <div id="toolbar">
+            <button id="sound"><i data-icon="sound"></i><span>Audio</span></button>
+            <button id="touch"><i data-icon="touch"></i><span>Touch</span></button>
+            <button id="keys"><i data-icon="keyboard"></i><span>Keyboard</span></button>
+            <button id="game"><i data-icon="pad"></i><span>Gamepad</span></button>
+            <button id="device"><i data-icon="phone"></i>Device controls</button>
+            <button id="lock"><i data-icon="mouse"></i>Pointer lock</button>
+            <button id="stats"><i data-icon="bars"></i>Details</button>
+            <button id="full" class="primary"><i data-icon="full"></i><span>Full screen</span></button>
+            <button id="end" class="leave"><i data-icon="close"></i>Disconnect</button>
+          </div>
+        </div>
+        <div class="bottomline"><span id="access"></span><span id="help"></span></div>
+      </section>
+    </main>
+    <footer>KoiBeam <span>·</span> Aditusan</footer>
+  </body>
+</html>
