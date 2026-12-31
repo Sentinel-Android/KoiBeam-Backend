@@ -31,7 +31,7 @@ final class Settings {
         inviteSeconds = Math.clamp(env.getProperty("INVITE_TTL", Integer.class, 120), 15, 300);
         if (maxRooms < 1) throw new IllegalArgumentException("MAX_ROOMS must be positive");
         try {
-            defaultIce = validateIce(json.readValue(env.getProperty("ICE_SERVERS_JSON", "[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]"), Object.class));
+            defaultIce = validateIce(json.readValue(env.getProperty("ICE_SERVERS_JSON", "[{\"urls\":[\"stun:stun.cloudflare.com:3478\"]}]"), Object.class));
         } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Invalid ICE_SERVERS_JSON");
         }
@@ -72,13 +72,20 @@ final class Settings {
 
     static List<?> validateIce(Object value) {
         if (!(value instanceof List<?> list) || list.size() > 16) throw new IllegalArgumentException();
+        // Browsers accept one URL or an array. KoiBeam 0.3.0's native
+        // WebRTC library requires an array on the wire, even for one URL.
+        List<Map<?, ?>> normalized = new ArrayList<>(list.size());
         for (Object server : list) {
+            if (!(server instanceof Map<?, ?> entry)) throw new IllegalArgumentException();
             List<?> urls = urls(server);
             if (urls.isEmpty() || !urls.stream().allMatch(u -> u instanceof String s && ICE.matcher(s).matches())) {
                 throw new IllegalArgumentException();
             }
+            Map<Object, Object> copy = new LinkedHashMap<>(entry);
+            copy.put("urls", List.copyOf(urls));
+            normalized.add(Collections.unmodifiableMap(copy));
         }
-        return list;
+        return List.copyOf(normalized);
     }
 
     private static boolean isTurn(String url) {

@@ -416,7 +416,7 @@ function makePeer(s, ready) {
       } catch {}
   };
   pc.onicecandidate = (e) => {
-    if (e.candidate && s.ws.readyState === 1 && !s.established)
+    if (e.candidate?.candidate && s.ws.readyState === 1 && !s.established)
       s.send({ type: 'candidate', candidate: e.candidate.toJSON() });
   };
   s.dc = pc.createDataChannel('koibeam.control.v1', { negotiated: true, id: 0, ordered: true });
@@ -444,6 +444,7 @@ async function signal(s, m) {
     case 'error':
       return finish(messages[m.error] || 'Cannot join this invite.');
     case 'ready':
+      s.matched = true;
       makePeer(s, m);
       step('Finding a route', 'Setting up a private WebRTC connection.');
       timeout(s, 48000, 'No WebRTC route. Check both networks or configure TURN on the server.');
@@ -512,7 +513,14 @@ $('join').onsubmit = (e) => {
   };
   ws.onclose = () => {
     queue.then(() => {
-      if (session === s && !s.established) finish('Invite unavailable. Check the sender and try again.');
+      if (session !== s || s.established) return;
+      if (!s.matched) {
+        finish('Could not verify the invite. Check that both devices use the same server URL.');
+      } else if (!s.pc?.remoteDescription) {
+        finish('Invite accepted, but the sender disconnected before offering video. Check the server ICE settings and create a new invite.');
+      } else {
+        finish('The connection closed during WebRTC setup. Check both networks and create a new invite.');
+      }
     });
   };
 };

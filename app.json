@@ -11,7 +11,7 @@
       "required": false
     },
     "ICE_SERVERS_JSON": {
-      "value": "[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]",
+      "value": "[{\"urls\":[\"stun:stun.cloudflare.com:3478\"]}]",
       "description": "Optional RTCIceServer array"
     },
     "TURN_URLS": {

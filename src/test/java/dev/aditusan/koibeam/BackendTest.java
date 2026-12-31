@@ -25,7 +25,7 @@ class BackendTest {
     static void start() {
         context = SpringApplication.run(KoiBeamApplication.class, "--server.port=0",
                 "--server.address=127.0.0.1", "--PUBLIC_ORIGIN=" + ORIGIN, "--HOST_API_TOKEN=" + TOKEN,
-                "--ICE_SERVERS_JSON=[]", "--TURN_URLS=", "--TURN_SHARED_SECRET=", "--MAX_ROOMS=100");
+                "--ICE_SERVERS_JSON=[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]", "--TURN_URLS=", "--TURN_SHARED_SECRET=", "--MAX_ROOMS=100");
         int port = ((WebServerApplicationContext) context).getWebServer().getPort();
         base = URI.create("http://127.0.0.1:" + port);
     }
@@ -91,6 +91,8 @@ class BackendTest {
                     var ready = p.next();
                     assertEquals("ready",ready.get("type"));
                     assertEquals(dir,ready.get("direction"));
+                    assertEquals(List.of(Map.of("urls",List.of("stun:stun.cloudflare.com:3478"))),
+                            ready.get("iceServers"));
                     assertFalse(ready.containsKey("key"));
                 }
             }
@@ -140,8 +142,13 @@ class BackendTest {
             assertEquals("target",denied.next().get("error"));
             String code=invite(h,"phone",true);
             g.send(Map.of("type","join","version",1,"browser",true,"code",code));
-            assertEquals("phone",g.next().get("direction"));
-            assertEquals("ready",h.next().get("type"));
+            var viewer = g.next();
+            var sender = h.next();
+            assertEquals("phone", viewer.get("direction"));
+            assertEquals("ready", sender.get("type"));
+            var expected = List.of(Map.of("urls",List.of("stun:stun.cloudflare.com:3478")));
+            assertEquals(expected, viewer.get("iceServers"));
+            assertEquals(expected, sender.get("iceServers"));
             h.send(Map.of("type","offer","sdp","v=0"));
             assertEquals("offer",g.next().get("type"));
             g.send(Map.of("type","offer","sdp","v=0"));

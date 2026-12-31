@@ -1,6 +1,20 @@
-# KoiBeam signaling and browser receiver 0.3.0
+# KoiBeam signaling and browser receiver 0.3.1
 
 Run this Spring Boot 4.2.1 application as a separate service. It serves the KoiBeam browser client at `/`, a small health response at `/health` and the WebSocket handshake at `/signal`. It has no file listing, storage or upload API. Keep it separate from RakkoDock, including the deployment URL and host key.
+
+## Fix for 0.3.0 browser invites
+
+If the browser reports “Invite unavailable” just as the host shows “Pairing ended”, the server may already have accepted the code. The 0.3.0 native client expects an array of URLs for each ICE server. The old backend default sent a single string, which caused the host to disconnect before sending its WebRTC offer.
+
+On the 0.3.0 backend, open **Settings → Reveal Config Vars** in the KoiBeam Heroku app. For the default Cloudflare STUN setup, set `ICE_SERVERS_JSON` to this exact value, without surrounding quotes.
+
+```json
+[{"urls":["stun:stun.cloudflare.com:3478"]}]
+```
+
+If you use additional STUN or TURN servers, keep those entries and wrap each single `urls` value in an array. Keep `HOST_API_TOKEN` and `PUBLIC_ORIGIN` unchanged. After the server restarts, refresh the receiving page and create a fresh invite on the host. Compare the pairing codes before approving.
+
+Backend 0.3.1 accepts either form of `urls` and always sends arrays to both peers. It also distinguishes an interrupted setup from an unavailable invite in the browser. To upgrade, deploy this source to the existing KoiBeam backend app. The installed 0.3.0 Windows and Android apps remain compatible.
 
 ## Start a private server
 
@@ -13,7 +27,7 @@ export PUBLIC_ORIGIN=http://127.0.0.1:8080
 java -jar target/koibeam-backend.jar
 ```
 
-The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.0.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
+The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.1.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
 
 For two devices, use a dedicated HTTPS origin at the domain root, e.g. `https://cast.example.org`. Configure the proxy to pass WebSocket upgrades for `/signal`, preserve the host and set the forwarded scheme. Do not expose the underlying HTTP port publicly. Verify the deployment by opening `/health` and looking for `koibeam`, `ok` and protocol 1. Then open `/` in the receiving browser.
 
@@ -56,4 +70,4 @@ The registry uses memory. Many separate hosts can use one instance. One invite a
 
 The service handles the join code, SDP, ICE candidates and temporary relay credentials. Screen video, playback audio and input travel over WebRTC. Use a trusted server, especially when it supplies the browser code. Keep tokens, WebSocket message bodies and invite links out of logs. The service enforces origin checks, message size and connection limits, an upgrade limit of 40 per minute per source IP and a 10-second limit for a new socket to request a role. Shared proxy addresses can hit the connection limit.
 
-The six backend integration tests exercise the live HTTP and WebSocket endpoints, including concurrent rooms, one-use and expired invites, direction checks, browser restrictions, credentials and relay requirements. For complete transport tests, see the app source archive under `rtc` and `tools/test_browser.py`.
+The six backend integration tests exercise the live HTTP and WebSocket endpoints, including concurrent rooms, one-use and expired invites, direction checks, browser restrictions, credentials, the ICE settings delivered to both peers and relay requirements. Four more tests cover ICE defaults, both URL formats, relay credentials and invalid configurations. For complete transport tests, see the app source archive under `rtc` and `tools/test_browser.py`.
