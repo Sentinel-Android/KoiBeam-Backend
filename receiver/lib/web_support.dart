@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 
 import 'kuma/controller_model.dart';
 
-bool webTouch = false, openMedia = false;
+bool webTouch = false;
+@JS('kbUI.transformVideo')
+external void transformVideo(double scale, double x, double y);
 ControllerInput? externalController;
 const videoCanvasColor = Colors.transparent;
 Uint8List neutralPad() => Uint8List(13)..[2] = 8;

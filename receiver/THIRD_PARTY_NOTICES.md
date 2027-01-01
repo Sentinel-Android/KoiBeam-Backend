@@ -1,6 +1,6 @@
 # KoiBeam third-party notices
 
-KoiBeam 0.3.1 is distributed under GPL-3.0-or-later. See LICENSE and the corresponding source ZIP supplied with each build. Preserve copyright and license notices in modified copies.
+KoiBeam 0.3.2 is distributed under GPL-3.0-or-later. See LICENSE and the corresponding source ZIP supplied with each build. Preserve copyright and license notices in modified copies.
 
 The controller directly reuses Eden's original vector artwork, stock portrait/landscape coordinates, aspect ratios, visibility and control scales. The Original (un-tinted) Eden palette is used. Android XML drawables are rendered to transparent PNGs for Flutter by tools/import_eden_overlay.py, preserving paths, gradients and alpha. These are original Eden artwork, not recreated Material buttons. Original reference files are retained in third_party/eden with their original headers:
 
@@ -35,7 +35,7 @@ The fullscreen editor follows the Skyline/Strato draggable panel workflow, inclu
 
 The PC keyboard-to-gamepad profile editor adapts Eden's desktop ConfigureInputPlayer, QtConfig and input profile workflow at commit bdfc5a1207d8a3e3fcb4eb18c0b79e85a52ea6c6. Copyright 2026 Eden Emulator Project, with earlier Citra/yuzu GPL-2.0-or-later notices retained in the upstream files. This port is distributed under GPL-3.0-or-later. Original sources, license and provenance are in third_party/eden_desktop. Corresponding source accompanies this installer; no emulator core is included.
 
-## KoiBeam 0.3.1
+## KoiBeam 0.3.2
 
 This build adapts the controller overlay, artwork, layout and mapping editor, and keyboard from KumaKeys 0.2.47. The USB keyboard and consumer report descriptors come from KumaKeys windows/runner/BluetoothKeyboard.cs. KoiBeam transports reports through the user's approved casting session. The corresponding modified source is included in this distribution.
 

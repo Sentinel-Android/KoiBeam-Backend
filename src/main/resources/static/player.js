@@ -279,8 +279,7 @@ function receive(s, bytes) {
     s.hello = true;
     s.options = m.getUint32(s.phone ? 4 : 8);
     s.allow = !!(s.options & 2);
-    s.canMap = !!(s.phone && s.allow && s.offerOverlays && s.options & 2048);
-    s.mask = s.allow ? (s.phone && !s.canMap ? 1 : 3) : 0;
+    s.mask = s.allow ? (s.phone ? 1 : 3) : 0;
     s.audio = !!(s.options & 1);
     s.overlays = s.phone && s.allow && s.offerOverlays && !!(s.options & 256);
     if (!s.phone) s.dc.send(words(magic, 16 | 128));
@@ -314,7 +313,7 @@ function receive(s, bytes) {
   }
   if (kind === 36 && data.length === 1) {
     controls.release();
-    s.mask = data[0] & (s.phone && !s.canMap ? 1 : 3);
+    s.mask = data[0] & (s.phone ? 1 : 3);
     controls.update();
   }
   if (kind === 35 && data[0] === 6) {
@@ -486,7 +485,7 @@ async function signal(s, m) {
       s.ws.close();
       if (s.phone) {
         s.offerOverlays = !mobile();
-        s.dc.send(words(magic, 7, 16 | 128 | 32 | 8 | (s.offerOverlays ? 256 | 1024 | 2048 : 0)));
+        s.dc.send(words(magic, 7, 16 | 128 | 32 | 8 | (s.offerOverlays ? 256 | 1024 : 0)));
       }
       break;
   }

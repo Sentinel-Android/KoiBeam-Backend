@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 if [ "${1-}" != "--copy-only" ]; then
-  flutter --no-version-check build web --no-pub --release --no-web-resources-cdn --no-wasm-dry-run --csp --pwa-strategy=none
+  flutter --no-version-check build web --no-pub --release --no-tree-shake-icons --no-web-resources-cdn --no-wasm-dry-run --csp --pwa-strategy=none
 fi
 out=../src/main/resources/static/receiver
 mkdir -p "$out/canvaskit"

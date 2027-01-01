@@ -1,7 +1,7 @@
 name: koibeam_receiver
 description: KoiBeam browser receiver controls
 publish_to: none
-version: 0.3.2+1
+version: 0.3.3+2
 environment:
   sdk: '>=3.13.0 <4.0.0'
 dependencies:

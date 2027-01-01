@@ -192,7 +192,10 @@ void receive(JSString raw) {
   }
   if (m['epoch'] < epoch) return;
   if (m['event'] == 'controller') {
-    if (m['epoch'] == epoch) controller(m['values']);
+    if (m['epoch'] == epoch &&
+        !CastControls.phone &&
+        current.value['pane'] == 'game')
+      controller(m['values']);
     return;
   }
   if (m['epoch'] != epoch) {
@@ -200,12 +203,12 @@ void receive(JSString raw) {
     epoch = m['epoch'];
     final int ticket = epoch;
     webTouch = m['touch'];
-    openMedia = m['pane'] == 'device';
     CastControls.session = ticket;
     CastControls.phone = m['phone'];
     CastControls.scope =
         '${m['phone'] ? 'phone' : 'pc'}-${webTouch ? 'touch' : 'keys'}';
-    CastControls.keyboard = ['keys', 'device'].contains(m['pane'])
+    CastControls.keyboard =
+        m['pane'] == (CastControls.phone ? 'device' : 'keys')
         ? (kind, bytes) => sendFrame(generation, ticket, kind, bytes.toJS)
         : null;
   }
@@ -275,7 +278,9 @@ class _ReceiverState extends State<Receiver> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!valid) return;
       event({'event': 'painted'});
-      if (['layouts', 'bindings'].contains(widget.config['pane'])) openPage();
+      if (widget.config['pane'] ==
+          (widget.config['phone'] ? 'bindings' : 'layouts'))
+        openPage();
     });
   }
 
@@ -324,102 +329,165 @@ class _ReceiverState extends State<Receiver> {
     close();
   }
 
+  // Android replaces the entire set of contacts on each report. Keep the
+  // pointer and the keyboard overlay in one frame, as the Windows app does.
+  Uint8List pointer = Uint8List(0), targets = Uint8List(0);
+  void contactsFrame() {
+    final count = targets.isEmpty && widget.config['pane'] != 'overlays'
+        ? pointer.length
+        : (pointer.isEmpty ? 0 : 5);
+    emit(68, Uint8List.fromList([...pointer.take(count), ...targets]));
+  }
+
+  void input(int type, Uint8List data) {
+    if (widget.config['phone']) {
+      if (type != 68) return;
+      pointer = data;
+      contactsFrame();
+    } else {
+      emit(type == 64 ? 71 : type, data);
+    }
+  }
+
+  Widget keyboardPanel(bool phone, Map<String, dynamic> m) {
+    final panel = phone
+        ? PhoneDeck(
+            session: ticket,
+            status: m['status'] ?? 0,
+            route: 0,
+            close: close,
+            attach: (id) => lease = id,
+            detach: (id) {
+              if (id == lease) lease = null;
+            },
+            send: (id, bytes) {
+              if (!valid || lease != id) return;
+              for (final cmd in phoneKeys.commands(
+                bytes,
+                clock.elapsedMilliseconds,
+              )) {
+                emit(73, cmd);
+              }
+            },
+          )
+        : KeyboardDeck(connected: true, session: ticket);
+
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!phone)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    onPressed: close,
+                    tooltip: 'Close keyboard',
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+              panel,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = widget.config;
     final bool phone = m['phone'], hidden = m['hide'];
     final String pane = m['pane'];
-    Widget content = const SizedBox.expand();
-    if (pane == 'game') {
-      content = KoiOverlay(
-        android: !phone,
-        send: emit,
-        hideOverlays: hidden,
-        edit: () {
-          if (valid) event({'event': 'layouts'});
-        },
-      );
-    } else if (pane == 'overlays' || pane == 'test') {
-      final wide = (m['aspect'] as num) > 1;
-      content = GameLayer(
-        key: ValueKey(wide),
-        layout: book.current(wide),
-        show: !hidden,
-        showKeys: book.labels(wide),
-        running: true,
-        send: (points) {
-          if (pane == 'overlays') emit(68, contacts(points));
-        },
-      );
-      if (pane == 'test')
-        content = Stack(
-          fit: StackFit.expand,
-          children: [
-            content,
-            Align(
-              alignment: Alignment.topCenter,
+    final bool deck = pane == (phone ? 'device' : 'keys');
+    final double aspect = (m['aspect'] as num).toDouble();
+    final wide = aspect > 1;
+    final bool overlay = phone && (pane == 'overlays' || pane == 'test');
+    final mode = switch (m['mode']) {
+      'Trackpad' when !phone => FingerMode.trackpad,
+      'Zoom' when !phone => FingerMode.zoom,
+      _ => FingerMode.direct,
+    };
+    // Mirrors Casting.picture. Transparent areas of ControllerCanvas allow
+    // gestures through to the plane. Actual controls own their pointer.
+    final stage = Stack(
+      fit: StackFit.expand,
+      children: [
+        Center(
+          child: AspectRatio(
+            aspectRatio: aspect,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                TouchPlane(
+                  texture: 0,
+                  mode: mode,
+                  enabled:
+                      m['mode'] != 'Off' &&
+                      pane != 'test' &&
+                      pane != 'layouts' &&
+                      pane != 'bindings',
+                  send: input,
+                  android: !phone,
+                ),
+                if (overlay)
+                  GameLayer(
+                    key: ValueKey(wide),
+                    layout: book.current(wide),
+                    show: !hidden,
+                    showKeys: book.labels(wide),
+                    running: true,
+                    send: (points) {
+                      if (!valid || pane != 'overlays') return;
+                      targets = contacts(points);
+                      contactsFrame();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (!phone && pane == 'game')
+          KoiOverlay(
+            android: true,
+            send: emit,
+            hideOverlays: hidden,
+            edit: () {
+              if (valid) event({'event': 'layouts'});
+            },
+          ),
+        if (pane == 'test')
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
               child: FilledButton.tonalIcon(
                 onPressed: close,
                 icon: const Icon(Icons.close),
                 label: const Text('Finish test'),
               ),
             ),
-          ],
-        );
-    } else if (pane == 'device' || pane == 'keys') {
-      final panel = phone
-          ? PhoneDeck(
-              session: ticket,
-              status: m['status'] ?? 0,
-              route: 0,
-              close: close,
-              attach: (id) => lease = id,
-              detach: (id) {
-                if (id == lease) lease = null;
-              },
-              send: (id, bytes) {
-                if (!valid || lease != id) return;
-                for (final cmd in phoneKeys.commands(
-                  bytes,
-                  clock.elapsedMilliseconds,
-                )) {
-                  emit(73, cmd);
-                }
-              },
-            )
-          : KeyboardDeck(connected: true, session: ticket);
-      content = SafeArea(
-        child: Align(
-          alignment: Alignment.bottomRight,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: phone ? 485 : 580),
-            child: Material(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(6),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!phone)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IconButton(
-                          onPressed: close,
-                          tooltip: 'Close keyboard',
-                          icon: const Icon(Icons.close),
-                        ),
-                      ),
-                    panel,
-                  ],
-                ),
-              ),
-            ),
           ),
-        ),
-      );
-    }
-    return Material(color: Colors.transparent, child: content);
+      ],
+    );
+    if (!deck) return Material(color: Colors.transparent, child: stage);
+    final side = m['side'] == true;
+    final panel = keyboardPanel(phone, m);
+    return Material(
+      color: Colors.transparent,
+      child: Flex(
+        direction: side ? Axis.horizontal : Axis.vertical,
+        children: [
+          Expanded(child: stage),
+          SizedBox(
+            width: side ? (m['dock'] as num).toDouble() : null,
+            height: side ? null : (m['dock'] as num).toDouble(),
+            child: panel,
+          ),
+        ],
+      ),
+    );
   }
 }

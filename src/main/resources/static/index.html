@@ -130,9 +130,7 @@
           <div id="appControls" aria-label="KoiBeam controls" aria-hidden="true"></div>
           <div id="loadingControls" role="status" hidden>Loading KoiBeam controls…</div>
           <div id="signal" role="status">Waiting for video</div>
-          <button id="reveal" aria-label="Show session controls" hidden>
-            <i data-icon="menu"></i>
-          </button>
+          <button id="reveal" hidden title="Show session controls" aria-label="Show session controls"><b aria-hidden="true">&#xe402;</b><span>Show session controls</span></button>
           <div id="drawer" hidden>
             <div class="topline">
               <h2 id="panelTitle">Controls</h2>
@@ -142,23 +140,23 @@
             </div>
             <div id="tools"></div>
           </div>
-          <div id="toolbar">
-            <button id="sound"><i data-icon="sound"></i><span>Audio</span></button>
-            <button id="touch"><i data-icon="touch"></i><span>Touch</span></button>
-            <button id="keys"><i data-icon="keyboard"></i><span>Keyboard</span></button>
-            <button id="game"><i data-icon="pad"></i><span>Gamepad</span></button>
-            <button id="layouts"><i data-icon="tune"></i>Layouts &amp; mappings</button>
-            <button id="overlays"><i data-icon="layers"></i>Overlays</button>
-            <button id="bindings"><i data-icon="keyboard"></i>Overlay keys</button>
-            <button id="test"><i data-icon="play"></i>Test overlays</button>
-            <button id="hide"><i data-icon="eye"></i><span>Hide overlays</span></button>
-            <button id="device"><i data-icon="phone"></i>Device controls</button>
-            <button id="lock"><i data-icon="mouse"></i>Pointer lock</button>
-            <button id="stats"><i data-icon="bars"></i>Details</button>
-            <button id="full" class="primary">
-              <i data-icon="full"></i><span>Full screen</span>
-            </button>
-            <button id="end" class="leave"><i data-icon="close"></i>Disconnect</button>
+          <div id="toolbar" role="group" aria-label="Session controls">
+            <button id="sound" title="Audio" aria-label="Audio"><b aria-hidden="true">&#xf4a8;</b><span>Audio</span></button>
+            <button id="mode" title="Direct" aria-label="Direct"><b aria-hidden="true">&#xe098;</b><span>Direct</span></button>
+            <button id="touch" title="Touch" aria-label="Touch"><b aria-hidden="true">&#xf453;</b><span>Touch</span></button>
+            <button id="game" title="Gamepad" aria-label="Gamepad"><b aria-hidden="true">&#xf3ca;</b><span>Gamepad</span></button>
+            <button id="overlays" title="Overlays" aria-label="Overlays"><b aria-hidden="true">&#xf157;</b><span>Overlays</span></button>
+            <button id="hide" title="Hide overlays" aria-label="Hide overlays"><b aria-hidden="true">&#xf4a1;</b><span>Hide overlays</span></button>
+            <button id="layouts" title="Layout &amp; mappings" aria-label="Layout &amp; mappings"><b aria-hidden="true">&#xf0258;</b><span>Layout &amp; mappings</span></button>
+            <button id="bindings" title="Overlay key mappings" aria-label="Overlay key mappings"><b aria-hidden="true">&#xf13c;</b><span>Overlay key mappings</span></button>
+            <button id="test" title="Test overlays" aria-label="Test overlays"><b aria-hidden="true">&#xe4ce;</b><span>Test overlays</span></button>
+            <button id="device" title="Device controls and keyboard" aria-label="Device controls and keyboard"><b aria-hidden="true">&#xe4a3;</b><span>Device controls and keyboard</span></button>
+            <button id="keys" title="Keyboard and device controls" aria-label="Keyboard and device controls"><b aria-hidden="true">&#xf144;</b><span>Keyboard and device controls</span></button>
+            <button id="lock" title="Pointer lock" aria-label="Pointer lock"><b aria-hidden="true">&#xf1f1;</b><span>Pointer lock</span></button>
+            <button id="stats" title="Details" aria-label="Details"><b aria-hidden="true">&#xe33d;</b><span>Details</span></button>
+            <button id="full" title="Full screen" aria-label="Full screen"><b aria-hidden="true">&#xe2cb;</b><span>Full screen</span></button>
+            <button id="end" title="Disconnect" aria-label="Disconnect"><b aria-hidden="true">&#xf3e9;</b><span>Disconnect</span></button>
+            <button id="collapse" title="Hide session controls" aria-label="Hide session controls"><b aria-hidden="true">&#xe15f;</b><span>Hide session controls</span></button>
           </div>
         </div>
         <div class="bottomline"><span id="access"></span><span id="help"></span></div>

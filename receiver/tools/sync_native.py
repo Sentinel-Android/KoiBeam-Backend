@@ -29,7 +29,6 @@ adapt('controls.dart',("import 'usb_gamepad.dart';","import 'web_support.dart';"
     ('if (!widget.android)\n                  KeyHints', 'if (!webTouch)\n                  KeyHints'))
 adapt('kuma/keyboard_deck.dart',("import 'dart:io';","import '../web_support.dart';"),
     ('Platform.isWindows','!webTouch'),('Platform.isAndroid','webTouch'),
-    ('  KeyboardLayer layer = KeyboardLayer.function;', '  late KeyboardLayer layer = openMedia ? KeyboardLayer.media : KeyboardLayer.function;'),
     ('physical: desktop || !webTouch','physical: !webTouch'),
     ("'Type in the active Windows app. Use the English (US) keyboard layout.'","'Type in the active Windows app. Use the English (US) keyboard layout.'"))
 for n in ['kuma/pc_touch.dart','kuma/layout_editor.dart']:
@@ -38,22 +37,26 @@ for n in ['kuma/pc_touch.dart','kuma/layout_editor.dart']:
       ("import 'package:flutter/material.dart';","import 'package:flutter/material.dart';\nimport '../web_support.dart' show videoCanvasColor;"))
 # A touch browser can type into either host using the same editing field.
 adapt('kuma/keyboard_deck.dart', ('!desktop && webTouch','webTouch'), ('if (!desktop)\n                TextField(', 'if (!desktop || webTouch)\n                TextField('), ('if (!supportedText(delta.text) || delta.text.length > 1024)', 'if ((!desktop && !supportedText(delta.text)) || delta.text.length > 1024)'))
-# Display media keys immediately when the user picked Device controls.
-adapt('kuma/keyboard_deck.dart',
- ('    text.addListener(edited);', '''    text.addListener(edited);
-    if (!webTouch && !openMedia && !desktop) {
+# The host selects the native deck. The same panel contains typing and media.
+adapt('kuma/keyboard_deck.dart', ('    text.addListener(edited);','''    text.addListener(edited);
+    if (!webTouch && !desktop) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) startTyping(physical: true);
       });
-    }'''),
- ("                  'Keyboard',", "                  openMedia ? 'Device controls' : 'Keyboard',"),
- ("                  'Type in the active Windows app. Use the English (US) keyboard layout.',", "                  openMedia ? 'Control the active Windows session.' : 'Type in the active Windows app. Use the English (US) keyboard layout.',"),
- ('      if (!desktop) ...[\n        SegmentedButton','      if (!desktop && !openMedia) ...[\n        SegmentedButton'),
- ('              keyBank(),','              if (!openMedia) keyBank(),'),
- ('              Wrap(\n                spacing: 8,\n                crossAxisAlignment:', '''              if (openMedia) ...[keyBank(), const SizedBox(height: 12)],
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment:'''))
+    }'''))
+# Keep the native hit testing, touch/HID reports and gesture recognizers. Move
+# the real video element under the transparent plane when it pans or zooms.
+adapt('touch.dart', ("import 'kuma/channel.dart';", "import 'kuma/channel.dart';\nimport 'web_support.dart' show transformVideo;"),
+  ('    beat = Timer.periodic', '''    matrix.addListener(() {
+      if (!mounted || !context.size!.isFinite) return;
+      final m = matrix.value;
+      final scale = m.storage[0];
+      final size = context.size!;
+      transformVideo(scale, m.storage[12] + (scale-1)*size.width/2,
+        m.storage[13] + (scale-1)*size.height/2);
+    });
+    beat = Timer.periodic'''),
+  ('        child: Texture(\n          textureId: widget.texture,\n          filterQuality: FilterQuality.low,\n        ),','        child: const ColoredBox(color: Colors.transparent),'))
 adapt('branding.dart',('  return ThemeData(', """  return ThemeData(
     fontFamily: 'Roboto',
     fontFamilyFallback: const ['ControllerSymbols'],"""))

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'kuma/channel.dart';
+import 'web_support.dart' show transformVideo;
 
 enum FingerMode { direct, trackpad, zoom }
 
@@ -76,6 +77,14 @@ class _TouchPlaneState extends State<TouchPlane> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    matrix.addListener(() {
+      if (!mounted || !context.size!.isFinite) return;
+      final m = matrix.value;
+      final scale = m.storage[0];
+      final size = context.size!;
+      transformVideo(scale, m.storage[12] + (scale-1)*size.width/2,
+        m.storage[13] + (scale-1)*size.height/2);
+    });
     beat = Timer.periodic(const Duration(milliseconds: 180), (_) {
       if (!widget.enabled) return;
       if (widget.mode == FingerMode.direct && active.isNotEmpty) direct();
@@ -232,10 +241,7 @@ class _TouchPlaneState extends State<TouchPlane> with WidgetsBindingObserver {
       minScale: 1,
       maxScale: 5,
       child: SizedBox.expand(
-        child: Texture(
-          textureId: widget.texture,
-          filterQuality: FilterQuality.low,
-        ),
+        child: const ColoredBox(color: Colors.transparent),
       ),
     );
     if (zoom) {

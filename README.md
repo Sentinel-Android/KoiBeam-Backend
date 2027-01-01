@@ -1,12 +1,12 @@
-# KoiBeam signaling and browser receiver 0.3.2
+# KoiBeam signaling and browser receiver 0.3.3
 
 Run this Spring Boot 4.2.1 application as a separate service. It serves the KoiBeam browser client at `/`, a small health response at `/health` and the WebSocket handshake at `/signal`. It has no file listing, storage or upload API. Keep it separate from RakkoDock, including the deployment URL and host key.
 
-## Upgrade to 0.3.2
+## Upgrade to 0.3.3
 
 1. Deploy the complete backend tree to your existing KoiBeam Java 21 service. Keep the same Heroku config vars, host key and domain. The browser UI lives in this service. The JAR already contains the compiled client, including the Flutter runtime assets.
-2. Install KoiBeam 0.3.1 on Android and Windows for the full set of changes. Reload the browser page and create a fresh invite. The 0.3.0 apps can still connect. An older phone does not offer the separate browser KumaKeys permission.
-3. For USB overlays, install the new Windows app and choose Phone to PC. The signaling server is not involved in USB, LAN or Wi-Fi Direct.
+2. Keep Android 0.3.1 and install Windows 0.3.2 for the separate mapping buttons. Reload the browser and create a new invite.
+3. For native Phone to PC casts, open Controls or the expanded fullscreen toolbar. Gamepad mappings and Overlay key mappings open separate editors. A USB gamepad grant alone cannot authorize phone touches.
 
 ### Browser controls
 
@@ -15,9 +15,11 @@ The browser is a receiver. The sending app chooses quality, audio, input grants 
 | Sender | Available controls |
 | --- | --- |
 | Windows | Keyboard, function keys, device and media controls, direct touch, trackpad, zoom, gamepad, layouts, profiles, local testing and pointer lock on compatible desktop browsers |
-| Android | Direct touch, zoom, typing, device and media controls. Desktop browsers can also use the approved phone layout through Overlays, change its keys, test it locally and use a separate KumaKeys mapping when the phone grants it. |
+| Android | Direct touch, typing, device and media controls. A desktop browser can also activate the phone’s saved overlays, edit key assignments and test them locally. |
 
-KumaKeys uses the same Eden, Strato and Citra controllers and layout editor as the installed app. On Android hosts it sends mapped touches, with a separate permission on the phone. USB controller emulation is exclusive to the native USB debugging connection. **Overlays** uses phone-defined targets and requires Touch. Its keyboard assignments are isolated per phone installation. Only one mapping mode is active at a time. The browser stores profiles and assignments in local site storage. Clear site data after using a shared PC.
+The signaling session identifies the sender. The receiver uses the sender’s native keyboard panel with device controls inside it. Only a Windows cast offers F1–F12 and Gamepad. The browser never requests the Android mapped gamepad grant. Touch stays selected when a panel opens. The video remains interactive outside the keyboard or controller when Touch is on. Local tests, mapping editors and menus block remote touches.
+
+The controller uses the same Eden, Strato and Citra layouts as KoiBeam. Android overlays require Touch and use the phone’s own targets. Key assignments are stored per phone in the browser. Clear site data after using a shared computer. USB controller emulation requires the native USB debugging connection.
 
 The receiver needs a modern browser with H.264, Opus and WebRTC data channels. Interactive Flutter panels use local CanvasKit, WebAssembly and WebGL. A reverse proxy must serve the complete /receiver/ subtree, allow same-origin scripts and WebAssembly compilation, and preserve the application/wasm content type. No external font or rendering CDN is needed. Some browsers limit native fullscreen, reserved keys or pointer lock.
 
@@ -60,7 +62,7 @@ export PUBLIC_ORIGIN=http://127.0.0.1:8080
 java -jar target/koibeam-backend.jar
 ```
 
-The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.2.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
+The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.3.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
 
 For two devices, use a dedicated HTTPS origin at the domain root, e.g. `https://cast.example.org`. Configure the proxy to pass WebSocket upgrades for `/signal`, preserve the host and set the forwarded scheme. Do not expose the underlying HTTP port publicly. Verify the deployment by opening `/health` and looking for `koibeam`, `ok` and protocol 1. Then open `/` in the receiving browser.
 

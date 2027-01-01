@@ -142,7 +142,7 @@ class KeyboardDeckState extends State<KeyboardDeck> {
   // remote document has text but this local input sink has no history.
   static const typingAnchor = '\u200b';
   bool typing = false, hardware = false, clearing = false;
-  late KeyboardLayer layer = openMedia ? KeyboardLayer.media : KeyboardLayer.function;
+  KeyboardLayer layer = KeyboardLayer.function;
   int generation = 0, keyGeneration = 0;
   @override
   void initState() {
@@ -150,7 +150,7 @@ class KeyboardDeckState extends State<KeyboardDeck> {
     makePump();
     held.addListener(changed);
     text.addListener(edited);
-    if (!webTouch && !openMedia && !desktop) {
+    if (!webTouch && !desktop) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) startTyping(physical: true);
       });
@@ -433,7 +433,7 @@ class KeyboardDeckState extends State<KeyboardDeck> {
   Widget keyBank() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (!desktop && !openMedia) ...[
+      if (!desktop) ...[
         SegmentedButton<KeyboardLayer>(
           key: const ValueKey('keyboard-layers'),
           segments: const [
@@ -514,16 +514,15 @@ class KeyboardDeckState extends State<KeyboardDeck> {
                   ),
               ] else ...[
                 Text(
-                  openMedia ? 'Device controls' : 'Keyboard',
+                  'Keyboard',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  openMedia ? 'Control the active Windows session.' : 'Type in the active Windows app. Use the English (US) keyboard layout.',
+                  'Type in the active Windows app. Use the English (US) keyboard layout.',
                 ),
                 const SizedBox(height: 12),
               ],
-              if (openMedia) ...[keyBank(), const SizedBox(height: 12)],
               Wrap(
                 spacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -603,7 +602,7 @@ class KeyboardDeckState extends State<KeyboardDeck> {
               const SizedBox(height: 12),
               navigation(),
               const SizedBox(height: 12),
-              if (!openMedia) keyBank(),
+              keyBank(),
               if (error.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

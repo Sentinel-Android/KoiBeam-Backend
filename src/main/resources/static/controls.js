@@ -38,7 +38,7 @@ const controls = (() => {
   const isEditor = () => pane === 'layouts' || pane === 'bindings';
   const isDeck = () => pane === 'keys' || pane === 'device';
   const isLayer = () => pane === 'game' || pane === 'overlays' || pane === 'test';
-  const hasPad = () => !s.phone || s.canMap;
+  const hasPad = () => !s.phone;
   const canPad = () => down() && hasPad() && (s.mask & 2) !== 0;
   const aspect = () =>
     movie.videoWidth && movie.videoHeight ? movie.videoWidth / movie.videoHeight : 16 / 9;
@@ -54,10 +54,14 @@ const controls = (() => {
       document.visibilityState !== 'hidden'
     );
   const point = () => down() && !!(s.mask & 1);
-  const keyboard = () => down() && !!(s.mask & (s.phone ? 1 : 2));
+  const keyboard = () => down() && (s.phone ? point() && !!(s.options & 32) : !!(s.mask & 2));
   const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
   const pressed = (id, value) => $(id).setAttribute('aria-pressed', String(value));
-  const text = (id, t) => ($(id).querySelector('span').textContent = t);
+  const text = (id, t) => {
+    $(id).querySelector('span').textContent = t;
+    $(id).title = t;
+    $(id).setAttribute('aria-label', t);
+  };
   const button = (label, fn) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -115,6 +119,10 @@ const controls = (() => {
       }
     },
     refresh: () => sync(),
+    transformVideo(scale, x, y) {
+      if (!s || s.phone || isEditor()) return;
+      movie.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
+    },
     preview(x, y, width, height) {
       if (!isEditor() || !s || width <= 0 || height <= 0) return;
       Object.assign(movie.style, {
@@ -132,12 +140,15 @@ const controls = (() => {
       }
       if (!unobstructed() || !down() || isEditor() || pane === 'test') return;
       if (s.phone) {
-        if (kind === 73 && isDeck() && point()) wire(73, bytes);
-        if (kind !== 68 || bytes.length > 50 || bytes.length % 5) return;
-        const mapped = pane === 'game' && canPad();
-        if (!mapped && !(pane === 'overlays' && point() && s.overlays)) return;
-        for (let i = 0; i < bytes.length; i += 5) if (bytes[i] >= 10 !== mapped) return;
+        if (kind === 73 && pane === 'device' && keyboard()) wire(73, bytes);
+        if (kind !== 68 || !point() || bytes.length > 50 || bytes.length % 5) return;
+        if (mode !== 'Direct' && !(pane === 'overlays' && s.overlays)) return;
+        for (let i = 0; i < bytes.length; i += 5) if (bytes[i] >= 10) return;
         wire(68, bytes);
+      } else if (point() && mode === 'Direct' && kind === 69) {
+        wire(kind, bytes);
+      } else if (point() && mode === 'Trackpad' && [70, 71].includes(kind)) {
+        wire(kind, bytes);
       } else if (pane === 'game' && canPad() && [64, 65, 72].includes(kind)) {
         wire(kind, bytes);
       } else if (isDeck() && keyboard() && [64, 66].includes(kind)) {
@@ -188,7 +199,17 @@ const controls = (() => {
   }
   function sync() {
     if (!s) return;
-    const shown = pane !== 'none' && unobstructed() && editing === null;
+    // Keep the interactive video alive under temporary menus. Both the
+    // pointer hit area and the protocol gate block input while they are open.
+    const active = !failed && editing === null && document.pointerLockElement !== surface &&
+      (pane !== 'none' || (mode !== 'Off' && point()));
+    const shown = active && unobstructed();
+    const side = stage.clientWidth >= 700;
+    const dock = active && isDeck() ? (side ? 364 : Math.round(stage.clientHeight * 0.52)) : 0;
+    stage.style.setProperty('--deck', (side ? dock : 0) + 'px');
+    surface.style.width = side && dock ? 'calc(100% - ' + dock + 'px)' : '';
+    surface.style.height = !side && dock ? 'calc(100% - ' + dock + 'px)' : '';
+    host.dataset.mode = mode;
     host.classList.toggle('active', shown);
     host.classList.toggle('editor', shown && isEditor());
     if (!isEditor()) for (const k of ['left', 'top', 'width', 'height']) movie.style[k] = '';
@@ -200,7 +221,8 @@ const controls = (() => {
       JSON.stringify({
         session: serial,
         epoch,
-        pane: shown ? pane : 'none',
+        pane: active ? (pane === 'none' ? 'video' : pane) : 'none',
+        mode, side, dock,
         phone: !!s.phone,
         touch: touchUI(),
         dark: document.documentElement.classList.contains('dark'),
@@ -224,8 +246,9 @@ const controls = (() => {
       case 'layouts':
         return canPad();
       case 'keys':
+        return !s.phone && keyboard();
       case 'device':
-        return keyboard();
+        return s.phone && keyboard();
       case 'bindings':
       case 'test':
         return point() && s.overlays && overlayInfo.available;
@@ -236,7 +259,7 @@ const controls = (() => {
     }
   }
   function canResume() {
-    return isEditor() && permit(resumePane);
+    return (isEditor() || isDeck() || pane === 'test') && permit(resumePane);
   }
   function open(next) {
     if (!s || !permit(next)) next = 'none';
@@ -249,7 +272,6 @@ const controls = (() => {
     resumePane = isLayer() && pane !== 'test' ? pane : 'none';
     epoch++;
     pane = next;
-    mode = 'Off';
     resetZoom();
     closePanel();
     update();
@@ -263,8 +285,13 @@ const controls = (() => {
       epoch++;
       pane = 'none';
     }
-    if (!point()) mode = 'Off';
-    if (!(s.mask & 1)) editing = null;
+    if (!(s.mask & 1) || s.paused || s.lost || !allow) editing = null;
+    if (!point() && editing === null && mode !== 'Off') {
+      mode = 'Off';
+      resetZoom();
+      release();
+      epoch++;
+    }
     if (!allow || s.paused || !s.mask || s.lost) {
       editing = null;
       closePanel();
@@ -291,7 +318,7 @@ const controls = (() => {
     $('touch').disabled = !point();
     $('keys').hidden = !allow || s.phone;
     $('keys').disabled = !keyboard();
-    $('device').hidden = !allow;
+    $('device').hidden = !allow || !s.phone || !(s.options & 32);
     $('device').disabled = !keyboard();
     $('lock').hidden = !allow || s.phone || touchUI() || !surface.requestPointerLock;
     $('lock').disabled = !point();
@@ -300,7 +327,7 @@ const controls = (() => {
       $(id).disabled = !canPad();
     }
     for (const id of ['overlays', 'bindings', 'test']) {
-      $(id).hidden = !allow || !s.overlays;
+      $(id).hidden = !allow || !s.phone || !s.overlays;
       $(id).disabled = editing !== null || s.paused;
     }
     $('hide').hidden = !isLayer() || pane === 'test' || (touchUI() && pane === 'game');
@@ -314,12 +341,14 @@ const controls = (() => {
           ? 'Show overlays'
           : 'Hide overlays',
     );
-    text('game', s.phone ? 'KumaKeys' : 'Gamepad');
-    text('touch', mode === 'Off' ? (touchUI() ? 'Touch' : 'Mouse & touch') : mode);
+    $('mode').hidden = !allow || s.phone || mode === 'Off';
+    $('mode').disabled = !point();
+    pressed('hide', pane === 'game' ? !hidePad : !hide);
+    text('mode', mode);
+    text('touch', touchUI() ? 'Touch' : 'Mouse & touch');
     pressed('touch', mode !== 'Off');
     for (const id of ['keys', 'device', 'game', 'overlays', 'test', 'layouts', 'bindings'])
       pressed(id, pane === id);
-    if (pane === 'game' && s.phone) $('help').textContent = 'KumaKeys · Mapped touches on Android';
     if (pane === 'overlays') $('help').textContent = 'Overlays · ' + overlayInfo.title;
     if (pane === 'test') $('help').textContent = 'Test overlays · Keys stay in this browser';
     resize();
@@ -336,7 +365,7 @@ const controls = (() => {
         );
         return;
       }
-      open(toggle(id));
+      open(pane === id && canResume() ? resumePane : toggle(id));
     };
   }
   $('hide').onclick = () => {
@@ -370,21 +399,30 @@ const controls = (() => {
   function closePanel() {
     $('drawer').hidden = true;
     tools.replaceChildren();
-    if (immersive) $('toolbar').hidden = true;
+    if (immersive) {
+      $('toolbar').hidden = true;
+      $('reveal').hidden = false;
+    }
+  }
+  function interruptInput() {
+    release();
+    if (mode !== 'Zoom' || isLayer() || isDeck()) {
+      epoch++;
+      resetZoom();
+    }
   }
   function panel(title) {
-    release();
-    epoch++;
-    pane = 'none';
-    mode = 'Off';
-    resetZoom();
-    update();
+    interruptInput();
     $('panelTitle').textContent = title;
     $('drawer').hidden = false;
     tools.replaceChildren();
     if (immersive) $('toolbar').hidden = true;
+    sync();
   }
-  $('closePanel').onclick = closePanel;
+  $('closePanel').onclick = () => {
+    closePanel();
+    sync();
+  };
   $('stats').onclick = () => {
     panel('Session details');
     line($('source').textContent + ' · ' + $('route').textContent);
@@ -395,9 +433,7 @@ const controls = (() => {
     button(touchUI() ? 'Use desktop controls' : 'Use touch controls', () => {
       forcedMobile = !touchUI();
       epoch++;
-      pane = 'none';
       hidePad = false;
-      mode = 'Off';
       resetZoom();
       closePanel();
       update();
@@ -415,15 +451,6 @@ const controls = (() => {
   }
 
   function resize() {
-    if (!s) return;
-    const r = videoRect(),
-      fit = s.phone && isLayer();
-    Object.assign(host.style, {
-      width: (fit ? r.w : r.box.width) + 'px',
-      height: (fit ? r.h : r.box.height) + 'px',
-      left: (fit ? r.x - r.box.left : 0) + 'px',
-      top: (fit ? r.y - r.box.top : 0) + 'px',
-    });
     sync();
   }
   function resetZoom() {
@@ -432,21 +459,25 @@ const controls = (() => {
     movie.style.transform = '';
   }
   function chooseTouch(next) {
+    if (!point()) return;
     release();
-    epoch++;
-    pane = 'none';
+    if (mode === 'Off' || next === 'Off') {
+      epoch++;
+      resetZoom();
+    }
     mode = next;
-    resetZoom();
     closePanel();
     update();
   }
-  $('touch').onclick = () => {
-    panel(touchUI() ? 'Touch mode' : 'Mouse & touch');
-    for (const m of s.phone ? ['Direct', 'Zoom', 'Off'] : ['Direct', 'Trackpad', 'Zoom', 'Off']) {
+  $('touch').onclick = () => chooseTouch(mode === 'Off' ? 'Direct' : 'Off');
+  $('mode').onclick = () => {
+    if (s.phone || !point()) return;
+    panel('Touch mode');
+    for (const m of ['Direct', 'Trackpad', 'Zoom']) {
       button(m, () => chooseTouch(m)).setAttribute('aria-pressed', String(mode === m));
     }
     line('Direct sends taps and drags. Zoom changes only this view.');
-    if (!s.phone) line('Trackpad moves the PC pointer. Tap to click or use the scroll wheel.');
+    line('Trackpad moves the PC pointer. Tap to click or use two fingers to scroll.');
   };
   function pos(e, bound = false) {
     const r = videoRect(),
@@ -474,13 +505,14 @@ const controls = (() => {
     wire(70, new Uint8Array(m.buffer));
   }
   function surfaceReady() {
-    return point() && pane === 'none' && $('drawer').hidden && (!immersive || $('toolbar').hidden);
+    return point() && pane === 'none' && unobstructed() && (failed || document.pointerLockElement === surface);
   }
   surface.oncontextmenu = (e) => e.preventDefault();
   surface.onpointerdown = (e) => {
     e.preventDefault();
     if (!$('drawer').hidden || (immersive && !$('toolbar').hidden)) {
       closePanel();
+      sync();
       return;
     }
     if (!surfaceReady()) return;
@@ -580,6 +612,13 @@ const controls = (() => {
       mouse(0, 0, -e.deltaY);
     }
   };
+  host.addEventListener('wheel', (e) => {
+    const box = surface.getBoundingClientRect();
+    if (mode !== 'Trackpad' || !unobstructed() || isEditor() ||
+        e.clientX > box.right || e.clientY > box.bottom) return;
+    e.preventDefault();
+    mouse(0, 0, -e.deltaY);
+  }, { passive: false });
   $('lock').onclick = async () => {
     if (!point()) return;
     release();
@@ -599,6 +638,7 @@ const controls = (() => {
     buttons = 0;
     mouse();
     pressed('lock', document.pointerLockElement === surface);
+    sync();
   });
 
   function overlay(data) {
@@ -636,7 +676,6 @@ const controls = (() => {
       editing = tag;
       epoch++;
       pane = 'none';
-      mode = 'Off';
       resetZoom();
       update();
     }
@@ -679,7 +718,10 @@ const controls = (() => {
   }
   function fullLayout(value) {
     release();
-    if (!isEditor()) epoch++;
+    if (!isEditor()) {
+      epoch++;
+      resetZoom();
+    }
     immersive = value;
     stage.classList.toggle('play', value);
     document.documentElement.classList.toggle('play', value);
@@ -719,11 +761,17 @@ const controls = (() => {
       if (!document.fullscreenElement && !document.webkitFullscreenElement && immersive)
         fullLayout(false);
     });
+  $('collapse').onclick = () => {
+    closePanel();
+    $('toolbar').hidden = true;
+    $('reveal').hidden = false;
+    sync();
+  };
   $('reveal').onclick = () => {
-    release();
+    if (immersive) interruptInput();
     $('drawer').hidden = true;
-    epoch++;
-    $('toolbar').hidden = !$('toolbar').hidden;
+    $('toolbar').hidden = false;
+    $('reveal').hidden = true;
     sync();
   };
 
@@ -758,6 +806,9 @@ const controls = (() => {
     serial++;
     epoch++;
     s = next;
+    $('toolbar').hidden = false;
+    $('reveal').hidden = true;
+    $('toolbar').scrollLeft = 0;
     mode = 'Off';
     pane = resumePane = 'none';
     editing = null;
@@ -785,6 +836,7 @@ const controls = (() => {
     serial++;
     epoch++;
     pane = 'none';
+    mode = 'Off';
     queued = [];
     overlayInfo = {};
     sync();

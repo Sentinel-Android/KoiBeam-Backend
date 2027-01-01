@@ -316,12 +316,13 @@ footer {
   font-weight: 600;
 }
 #stage {
+  height: clamp(260px, 62dvh, 800px);
   position: relative;
   isolation: isolate;
 }
 #screen {
   width: 100%;
-  height: clamp(260px, 62dvh, 800px);
+  height: 100%;
   position: relative;
   outline: 0;
   overflow: hidden;
@@ -363,7 +364,6 @@ footer {
   text-align: center;
   z-index: 2;
 }
-#toolbar,
 #tools {
   display: flex;
   align-items: center;
@@ -372,16 +372,9 @@ footer {
   flex-wrap: wrap;
   padding-top: 14px;
 }
-#toolbar button {
-  font-size: 13px;
-  padding: 8px 12px;
-}
-#toolbar .leave {
-  background: var(--surface);
-}
 #drawer {
   position: absolute;
-  bottom: 80px;
+  bottom: 12px;
   right: 12px;
   max-height: 80%;
   width: min(370px, calc(100% - 24px));
@@ -426,40 +419,12 @@ html.play body {
   height: 100%;
   border-radius: 0;
 }
-.play #toolbar {
-  position: absolute;
-  max-height: 60%;
-  overflow: auto;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 4;
-  width: max-content;
-  max-width: 92%;
-  padding: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 23px;
-  overscroll-behavior: contain;
-}
 .play #drawer {
   right: max(14px, env(safe-area-inset-right));
   top: max(14px, env(safe-area-inset-top));
   bottom: auto;
   max-height: 80%;
   box-shadow: 0 6px 26px #0003;
-}
-#reveal {
-  position: absolute;
-  z-index: 4;
-  top: max(7px, env(safe-area-inset-top));
-  left: max(7px, env(safe-area-inset-left));
-  border: 1px solid #fff4;
-  width: 44px;
-  padding: 0;
-  color: white;
-  background: #101c3088;
-  opacity: 0.65;
 }
 #reveal:hover {
   opacity: 1;
@@ -509,7 +474,7 @@ html.play body {
   #viewer {
     padding: 12px;
   }
-  #screen {
+  #stage:not(.play) {
     height: 52dvh;
     min-height: 235px;
   }
@@ -523,17 +488,11 @@ html.play body {
   .bottomline span {
     display: block;
   }
-  #toolbar {
-    gap: 7px;
-  }
-  #toolbar button {
-    padding: 8px 11px;
-  }
   #stage.play #screen {
     min-height: 0;
   }
   #drawer {
-    bottom: 32%;
+    bottom: 4%;
     max-height: 66%;
   }
 }
@@ -641,12 +600,61 @@ body:has(#appControls.editor) {
   border-radius: 22px;
   box-shadow: 0 6px 24px #0003;
 }
-#toolbar button {
+@font-face {
+  font-family: KoiIcons;
+  src: url('/receiver/assets/fonts/MaterialIcons-Regular.otf') format('opentype');
+}
+#toolbar, #reveal {
+  position: absolute;
+  z-index: 4;
+  top: max(6px, env(safe-area-inset-top));
+  right: calc(var(--deck, 0px) + max(6px, env(safe-area-inset-right)));
+  max-width: calc(100% - var(--deck, 0px) - 12px - env(safe-area-inset-right) - env(safe-area-inset-left));
+  border-radius: 28px;
+  display: flex;
+  align-items: center;
+  background: rgb(0 0 0 / 76%);
+  color: white;
+}
+#toolbar {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 3px;
+}
+#toolbar::-webkit-scrollbar { display: none; }
+#toolbar button, #reveal {
+  border: none;
+  padding: 0;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: white;
+}
+#toolbar button { background: transparent; }
+#toolbar button:hover, #reveal:hover { background: #ffffff35; }
+#toolbar button[aria-pressed='true'] { background: #b53121; }
+#toolbar b, #reveal b { font: 22px/1 KoiIcons; }
+#toolbar button:not(#mode) span, #reveal span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
   white-space: nowrap;
 }
-#toolbar button[aria-pressed='true'] {
-  border-color: var(--primary);
+#toolbar #mode {
+  width: auto;
+  padding-left: 10px;
+  flex-direction: row-reverse;
+  gap: 0;
 }
+#toolbar button:focus-visible, #reveal:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+#stage.play #drawer { top: max(60px, env(safe-area-inset-top)); }
+#stage:has(#appControls.editor) #toolbar,
 #stage:has(#appControls.editor) #reveal {
   visibility: hidden;
 }
