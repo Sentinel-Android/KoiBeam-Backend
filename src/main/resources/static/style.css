@@ -352,7 +352,7 @@ footer {
 }
 #signal {
   position: absolute;
-  top: 12px;
+  top: 64px;
   left: 50%;
   transform: translateX(-50%);
   background: #101c30e0;
@@ -617,12 +617,22 @@ body:has(#appControls.editor) {
   color: white;
 }
 #toolbar {
+  padding: 3px;
+  box-sizing: border-box;
+  gap: 0;
+}
+/* Only the tools scroll. The chevron remains a full-size, high-contrast
+   button at the safe edge in portrait, landscape and keyboard layouts. */
+#toolStrip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   overflow-x: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: 3px;
+  border-radius: 24px;
 }
-#toolbar::-webkit-scrollbar { display: none; }
+#toolStrip::-webkit-scrollbar { display: none; }
 #toolbar button, #reveal {
   border: none;
   padding: 0;
@@ -631,8 +641,12 @@ body:has(#appControls.editor) {
   height: 44px;
   color: white;
 }
-#toolbar button { background: transparent; }
-#toolbar button:hover, #reveal:hover { background: #ffffff35; }
+/* Bound visually hidden labels to their own buttons. Absolute labels
+   outside the strip otherwise widen the mobile viewport on rotation. */
+#toolbar button { position: relative; background: transparent; }
+#toolbar #collapse { background: #282729; }
+#toolbar button:hover, #toolbar #collapse:hover { background: #504d4e; }
+#reveal:hover { background: #242327; }
 #toolbar button[aria-pressed='true'] { background: #b53121; }
 #toolbar b, #reveal b { font: 22px/1 KoiIcons; }
 #toolbar button:not(#mode) span, #reveal span {

@@ -13,7 +13,6 @@ const paths = {
   check: 'm4 12 5 5L20 6',
   close: 'M5 5l14 14 M19 5 5 19',
   menu: 'M4 6h16M4 12h16M4 18h16',
-  sound: 'M3 9h4l5-5v16l-5-5H3Z M15 8q4 4 0 8M18 5q7 7 0 14',
   keyboard:
     'M2 5h20v14H2Z M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1 M8 15h8',
   pad: 'M8 6h8q4 0 5 5l1 6q0 4-4 1l-3-3H9l-3 3q-4 3-4-1l1-6q1-5 5-5Z M5 11h5M7.5 8.5v5M15 11h.1M18 9h.1',
@@ -214,6 +213,31 @@ async function compare(s) {
   );
   timeout(s, 90000, 'Approval timed out. Create another invite on the sender.');
 }
+// Start playback in the viewer's Accept gesture. Tracks remain disabled
+// until the remote peer has confirmed the same session.
+function playCast(s) {
+  if (s !== session || !s.localOK) return;
+  const attempt = ++s.playAttempt;
+  movie.muted = !s.audio || !!s.paused;
+  if (movie.srcObject !== s.stream) movie.srcObject = s.stream;
+  movie.play().then(() => {
+    if (session === s && s.playAttempt === attempt) s.retryAudio = false;
+  }).catch((error) => {
+    if (session !== s || attempt !== s.playAttempt || error.name !== 'NotAllowedError') return;
+    // A browser may still require another gesture. Keep video running and
+    // retry sound on the next ordinary interaction, without a speaker switch.
+    s.retryAudio = true;
+    movie.muted = true;
+    movie.play().catch(() => {});
+  });
+}
+function retryPlayback(event) {
+  if (event.isTrusted && session?.live && session.retryAudio && !session.paused)
+    playCast(session);
+}
+for (const name of ['pointerdown', 'touchend', 'keydown'])
+  document.addEventListener(name, retryPlayback, true);
+
 function connected(s) {
   if (session !== s || !s.localOK || !s.peerOK || s.live) return;
   clearTimeout(s.timer);
@@ -224,16 +248,10 @@ function connected(s) {
   $('source').textContent = s.phone ? 'Android screen' : 'Windows screen';
   $('route').textContent = 'WebRTC';
   $('metrics').textContent = 'Waiting for video';
-  status('Waiting for video');
+  status(movie.readyState >= 2 && !movie.paused ? '' : 'Waiting for video');
   controls.start(s);
-  movie.srcObject = s.stream;
-  movie.play().catch(() => {
-    if (s === session) {
-      movie.muted = true;
-      movie.play().catch(() => {});
-      controls.sound();
-    }
-  });
+  for (const track of s.stream.getTracks()) track.enabled = true;
+  playCast(s);
   s.pulse = setInterval(() => {
     if (s !== session) return;
     if (performance.now() - s.last > 12000) {
@@ -250,6 +268,10 @@ $('accept').onclick = () => {
   const s = session;
   if (!s || s.localOK || !s.hello || s.dc.readyState !== 'open') return;
   s.localOK = true;
+  if (!s.peerOK) {
+    for (const track of s.stream.getTracks()) track.enabled = false;
+    playCast(s);
+  }
   s.dc.send(words(1));
   $('accept').hidden = true;
   $('numbers').hidden = true;
@@ -302,13 +324,14 @@ function receive(s, bytes) {
   if (kind === 4) return;
   if (kind === 32) {
     s.audio = false;
-    controls.sound();
+    movie.muted = true;
   }
   if (kind === 38 && data.length === 1) {
     controls.release();
     s.paused = data[0] === 1;
     status(s.paused ? 'Paused by sender' : '');
-    movie.muted = s.paused || !s.listen;
+    if (s.paused) movie.muted = true;
+    else playCast(s);
     controls.update();
   }
   if (kind === 36 && data.length === 1) {
@@ -426,7 +449,9 @@ function makePeer(s, ready) {
     }
   };
   pc.ontrack = (e) => {
+    e.track.enabled = !!s.live;
     s.stream.addTrack(e.track);
+    if (s.live) playCast(s);
     if ('playoutDelayHint' in e.receiver)
       try {
         e.receiver.playoutDelayHint = 0;
@@ -503,7 +528,8 @@ $('join').onsubmit = (e) => {
     stream: new MediaStream(),
     paused: false,
     live: false,
-    listen: false,
+    playAttempt: 0,
+    retryAudio: false,
   });
   $('join').hidden = true;
   $('progress').hidden = false;

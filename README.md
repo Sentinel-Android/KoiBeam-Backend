@@ -1,16 +1,16 @@
-# KoiBeam signaling and browser receiver 0.3.3
+# KoiBeam signaling and browser receiver 0.3.4
 
 Run this Spring Boot 4.2.1 application as a separate service. It serves the KoiBeam browser client at `/`, a small health response at `/health` and the WebSocket handshake at `/signal`. It has no file listing, storage or upload API. Keep it separate from RakkoDock, including the deployment URL and host key.
 
-## Upgrade to 0.3.3
+## Upgrade to 0.3.4
 
 1. Deploy the complete backend tree to your existing KoiBeam Java 21 service. Keep the same Heroku config vars, host key and domain. The browser UI lives in this service. The JAR already contains the compiled client, including the Flutter runtime assets.
-2. Keep Android 0.3.1 and install Windows 0.3.2 for the separate mapping buttons. Reload the browser and create a new invite.
-3. For native Phone to PC casts, open Controls or the expanded fullscreen toolbar. Gamepad mappings and Overlay key mappings open separate editors. A USB gamepad grant alone cannot authorize phone touches.
+2. Use KoiBeam 0.3.3 on Android and Windows. Reload the browser page and create a fresh invite.
+3. USB Gamepad requires an Android sender and a Windows receiver using USB debugging. Overlays work independently of USB through the phone’s Touch grant.
 
 ### Browser controls
 
-The browser is a receiver. The sending app chooses quality, audio, input grants and whether to share its screen. Only share with a trusted receiver. Use **Full screen** for play and the small menu button to access controls. Input starts off. The first tap to dismiss a fullscreen menu is consumed locally.
+The browser receives casts. The sender chooses quality, audio, input permissions and when to share. Shared audio plays automatically after approval. If the browser blocks audible playback, the next user gesture retries it. The speaker icon on a phone cast opens Device controls. The toolbar stays open until you hide it with the chevron. The three dots restore it. A tap outside a settings panel dismisses it locally.
 
 | Sender | Available controls |
 | --- | --- |
@@ -62,7 +62,7 @@ export PUBLIC_ORIGIN=http://127.0.0.1:8080
 java -jar target/koibeam-backend.jar
 ```
 
-The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.3.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
+The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.4.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
 
 For two devices, use a dedicated HTTPS origin at the domain root, e.g. `https://cast.example.org`. Configure the proxy to pass WebSocket upgrades for `/signal`, preserve the host and set the forwarded scheme. Do not expose the underlying HTTP port publicly. Verify the deployment by opening `/health` and looking for `koibeam`, `ok` and protocol 1. Then open `/` in the receiving browser.
 

@@ -43,7 +43,7 @@ const controls = (() => {
   const aspect = () =>
     movie.videoWidth && movie.videoHeight ? movie.videoWidth / movie.videoHeight : 16 / 9;
   const touchUI = () => forcedMobile ?? mobile();
-  const unobstructed = () => $('drawer').hidden && (!immersive || $('toolbar').hidden);
+  const unobstructed = () => $('drawer').hidden;
   const down = () =>
     !!(
       s?.live &&
@@ -343,7 +343,9 @@ const controls = (() => {
     );
     $('mode').hidden = !allow || s.phone || mode === 'Off';
     $('mode').disabled = !point();
-    pressed('hide', pane === 'game' ? !hidePad : !hide);
+    const artworkHidden = pane === 'game' ? hidePad : hide;
+    $('hide').querySelector('b').textContent = artworkHidden ? '\uF4A0' : '\uF4A1';
+    pressed('hide', !artworkHidden);
     text('mode', mode);
     text('touch', touchUI() ? 'Touch' : 'Mouse & touch');
     pressed('touch', mode !== 'Off');
@@ -352,7 +354,6 @@ const controls = (() => {
     if (pane === 'overlays') $('help').textContent = 'Overlays · ' + overlayInfo.title;
     if (pane === 'test') $('help').textContent = 'Test overlays · Keys stay in this browser';
     resize();
-    sound();
   }
   for (const id of ['game', 'layouts', 'keys', 'device', 'overlays', 'test', 'bindings']) {
     $(id).onclick = () => {
@@ -378,31 +379,9 @@ const controls = (() => {
     if (isDeck()) sync();
   }
   host.oncontextmenu = (e) => e.preventDefault();
-  function sound() {
-    if (!s) return;
-    $('sound').hidden = !s.audio;
-    $('sound').disabled = !!s.paused;
-    text('sound', movie.muted ? 'Enable audio' : 'Audio on');
-    pressed('sound', !movie.muted);
-  }
-  $('sound').onclick = async () => {
-    if (!s?.audio || s.paused) return;
-    movie.muted = !movie.muted;
-    s.listen = !movie.muted;
-    try {
-      await movie.play();
-    } catch {
-      movie.muted = true;
-    }
-    sound();
-  };
   function closePanel() {
     $('drawer').hidden = true;
     tools.replaceChildren();
-    if (immersive) {
-      $('toolbar').hidden = true;
-      $('reveal').hidden = false;
-    }
   }
   function interruptInput() {
     release();
@@ -416,7 +395,6 @@ const controls = (() => {
     $('panelTitle').textContent = title;
     $('drawer').hidden = false;
     tools.replaceChildren();
-    if (immersive) $('toolbar').hidden = true;
     sync();
   }
   $('closePanel').onclick = () => {
@@ -510,7 +488,7 @@ const controls = (() => {
   surface.oncontextmenu = (e) => e.preventDefault();
   surface.onpointerdown = (e) => {
     e.preventDefault();
-    if (!$('drawer').hidden || (immersive && !$('toolbar').hidden)) {
+    if (!$('drawer').hidden) {
       closePanel();
       sync();
       return;
@@ -646,7 +624,7 @@ const controls = (() => {
     const [action, tag, wide] = data;
     if (action === 6) {
       hide = !!wide;
-      sync();
+      update();
       return;
     }
     if (action === 2) {
@@ -726,8 +704,7 @@ const controls = (() => {
     stage.classList.toggle('play', value);
     document.documentElement.classList.toggle('play', value);
     text('full', value ? 'Exit full screen' : 'Full screen');
-    $('reveal').hidden = !value;
-    $('toolbar').hidden = value;
+    $('full').querySelector('b').textContent = value ? '\uE2CC' : '\uE2CB';
     $('drawer').hidden = true;
     if (!value) {
       wake?.release().catch(() => {});
@@ -768,7 +745,6 @@ const controls = (() => {
     sync();
   };
   $('reveal').onclick = () => {
-    if (immersive) interruptInput();
     $('drawer').hidden = true;
     $('toolbar').hidden = false;
     $('reveal').hidden = true;
@@ -808,7 +784,7 @@ const controls = (() => {
     s = next;
     $('toolbar').hidden = false;
     $('reveal').hidden = true;
-    $('toolbar').scrollLeft = 0;
+    $('toolStrip').scrollLeft = 0;
     mode = 'Off';
     pane = resumePane = 'none';
     editing = null;
@@ -843,5 +819,5 @@ const controls = (() => {
     s = null;
     editing = null;
   }
-  return { start, stop, release, update, resize, overlay, sound, feedback };
+  return { start, stop, release, update, resize, overlay, feedback };
 })();
