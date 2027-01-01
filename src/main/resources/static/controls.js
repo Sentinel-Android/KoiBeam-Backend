@@ -11,9 +11,9 @@ const controls = (() => {
     mode = 'Off',
     pane = 'none',
     previousMask = 0,
+    previousPause = false,
     immersive = false;
   let repeat,
-    frame,
     zoom = 1,
     pan = [0, 0],
     buttons = 0;
@@ -29,7 +29,6 @@ const controls = (() => {
     loading = false,
     failed = false;
   let painted = -1,
-    previousPad = '',
     overlayInfo = {},
     keyStatus = 0,
     snapshot = false;
@@ -81,7 +80,45 @@ const controls = (() => {
   // This bridge never receives an invite, a host token, or a peer connection.
   // The monotonically increasing lease also invalidates delayed key-up callbacks.
   const temporary = new Map();
+  // The Gamepad API exposes model names, not stable hardware serials.
+  // Keep the ordinal of identical pads while connected, even across index gaps.
+  const devices = new Map();
+  function connectedPads() {
+    if (!canPad() || !unobstructed() || (pane !== 'game' && pane !== 'layouts') ||
+        painted !== epoch || !document.hasFocus()) return [];
+    let active;
+    try {
+      active = Array.from(navigator.getGamepads?.() || []).filter(
+        p => p?.connected && p.mapping === 'standard'
+      );
+    } catch { return []; }
+    for (const [index, record] of devices) {
+      if (!active.some(p => p.index === index && p.id === record.id)) devices.delete(index);
+    }
+    return active.map(p => {
+      if (!devices.has(p.index)) {
+        let ordinal = 1;
+        const occupied = Array.from(devices.values());
+        while (occupied.some(d => d.id === p.id && d.ordinal === ordinal)) ordinal++;
+        const name = p.id || 'Gamepad';
+        devices.set(p.index, { id: p.id, ordinal, key: 'web/' + ordinal + '/' + name,
+          label: name + (ordinal > 1 ? ' (' + ordinal + ')' : '') });
+      }
+      return [devices.get(p.index), p];
+    });
+  }
   window.kbUI = {
+    pads() {
+      return JSON.stringify(Object.fromEntries(connectedPads().map(([d]) => [d.key, d.label])));
+    },
+    padState(key) {
+      const pair = connectedPads().find(([d]) => d.key === key);
+      if (!pair) return null;
+      const pad = pair[1];
+      const values = Array.from({length:17}, (_,i) => pad.buttons[i]?.value || 0);
+      for (let i=0; i<4; i++) values.push(Math.round((pad.axes[i] || 0)*32767)/32767);
+      return JSON.stringify(values);
+    },
     read(key) {
       if (temporary.has(key)) return temporary.get(key);
       try {
@@ -202,7 +239,8 @@ const controls = (() => {
     if (!s) return;
     // Keep the interactive video alive under temporary menus. Both the
     // pointer hit area and the protocol gate block input while they are open.
-    const active = !failed && editing === null && document.pointerLockElement !== surface &&
+    const active = !failed && editing === null && (!s.paused || pane === 'test') &&
+      document.pointerLockElement !== surface &&
       (pane !== 'none' || (mode !== 'Off' && point()));
     const shown = active && unobstructed();
     const side = stage.clientWidth >= 700;
@@ -223,14 +261,14 @@ const controls = (() => {
         session: serial,
         epoch,
         pane: active ? (pane === 'none' ? 'video' : pane) : 'none',
-        mode, side, dock,
+        mode, side, dock, immersive,
         pointActive: point(),
         padActive: canPad(),
         phone: !!s.phone,
         touch: touchUI(),
         dark: document.documentElement.classList.contains('dark'),
         aspect: aspect(),
-        hide: pane === 'game' ? hidePad && !touchUI() : pane !== 'test' && hide,
+        hide: pane === 'game' ? hidePad : pane !== 'test' && hide,
         status: keyStatus,
       }),
     );
@@ -240,7 +278,6 @@ const controls = (() => {
     contacts.clear();
     pinch = null;
     buttons = 0;
-    previousPad = '';
     if (document.pointerLockElement === surface) document.exitPointerLock?.();
   }
   function permit(name) {
@@ -286,14 +323,18 @@ const controls = (() => {
     const allow = s.allow;
     // A controls pause keeps each selection. Invalidate the input session
     // on both edges so held contacts cannot be replayed on resume.
-    if (previousMask !== s.mask) {
+    if (previousMask !== s.mask || previousPause !== s.paused) {
       previousMask = s.mask;
+      previousPause = s.paused;
       epoch++;
       closePanel();
     }
-    const held = down() && (
-      (pane === 'game' && !(s.mask & 2) && hasPad()) ||
-      (!(s.mask & 1) && s.overlays && overlayInfo.available &&
+    // Cast pause hides live layers. Keep the selection so Resume uses the
+    // previous configuration. Deck and editor sessions still close.
+    const keepSelection = allow && !s.lost && s.paused && document.visibilityState !== 'hidden';
+    const held = (down() || keepSelection) && (
+      (pane === 'game' && hasPad()) ||
+      (s.overlays && overlayInfo.available &&
         (pane === 'test' || (pane === 'overlays' && !touchUI() && overlayInfo.keys)))
     );
     if (!held && !permit(pane)) {
@@ -302,7 +343,7 @@ const controls = (() => {
       pane = 'none';
     }
     if (!(s.mask & 1) || s.paused || s.lost || !allow) editing = null;
-    if (!down() && editing === null && mode !== 'Off') {
+    if (!keepSelection && !down() && editing === null && mode !== 'Off') {
       mode = 'Off';
       resetZoom();
       release();
@@ -313,58 +354,49 @@ const controls = (() => {
       closePanel();
       release();
     }
-    $('access').textContent = !allow
-      ? 'View only'
-      : !s.mask
-        ? 'Controls paused by sender'
-        : s.paused
-          ? 'Casting paused'
-          : !s.phone && s.mask !== 3
-            ? (s.mask & 1 ? 'Keyboard and gamepad paused by sender' : 'Touch paused by sender')
-          : editing !== null
-            ? 'Editing on phone'
-            : pane === 'test'
-              ? 'Local test'
-              : pane !== 'none' || mode !== 'Off'
-                ? 'Controls active'
-                : 'Controls available';
-    $('pausedInput').hidden = !allow || s.paused || s.lost || s.mask === (s.phone ? 1 : 3);
-    $('pausedInput').textContent = $('pausedInput').hidden ? '' : $('access').textContent;
-    $('help').textContent =
+    const castPaused = s.paused && !s.lost;
+    const inputPaused = allow && !s.lost && s.mask !== (s.phone ? 1 : 3);
+    const pauseText = !s.mask ? 'All input paused by the sender'
+      : s.mask & 1 ? 'Gamepad paused by the sender' : 'Touch paused by the sender';
+    $('castPause').hidden = !castPaused;
+    $('pausedInput').hidden = !inputPaused || castPaused;
+    $('pausedInput').textContent = inputPaused ? pauseText : '';
+    $('source').textContent = castPaused
+      ? 'Casting paused by the sender' : s.phone ? 'Android screen' : 'Windows screen';
+    $('access').textContent = castPaused
+      ? 'The sender can resume the cast. Audio and controls are paused.'
+      : inputPaused ? pauseText
+      : !allow ? 'View only'
+      : editing !== null ? 'Editing on phone'
+      : pane === 'test' ? 'Local test'
+      : pane !== 'none' || mode !== 'Off' ? 'Controls active' : 'Controls available';
+    $('help').textContent = castPaused && inputPaused ? pauseText :
       (touchUI() ? 'Touch browser' : 'Desktop browser') +
       ' · ' +
       (s.phone ? 'Android host' : 'Windows host');
-    $('touch').hidden = !allow;
+    $('touch').hidden = !allow || s.paused;
     $('touch').disabled = !point();
-    $('keys').hidden = !allow || s.phone;
+    $('keys').hidden = !allow || s.paused || s.phone;
     $('keys').disabled = !keyboard();
-    $('device').hidden = !allow || !s.phone || !(s.options & 32);
+    $('device').hidden = !allow || s.paused || !s.phone || !(s.options & 32);
     $('device').disabled = !keyboard();
-    $('lock').hidden = !allow || s.phone || touchUI() || !surface.requestPointerLock;
+    $('lock').hidden = !allow || s.paused || s.phone || touchUI() || !surface.requestPointerLock;
     $('lock').disabled = !point();
     for (const id of ['game', 'layouts']) {
-      $(id).hidden = !allow || !hasPad();
+      $(id).hidden = !allow || s.paused || !hasPad();
       $(id).disabled = !canPad();
     }
     for (const id of ['overlays', 'bindings', 'test']) {
-      $(id).hidden = !allow || !s.phone || !s.overlays || (touchUI() && id !== 'test');
+      $(id).hidden = !allow || !s.phone || !s.overlays ||
+        (touchUI() && id !== 'test') || (s.paused && id !== 'overlays');
       $(id).disabled = !point();
     }
     $('hide').disabled = pane === 'game' ? !canPad() : !point();
-    $('hide').hidden = !isLayer() || pane === 'test' || (touchUI() && pane === 'game');
-    text(
-      'hide',
-      pane === 'game'
-        ? hidePad
-          ? 'Show gamepad'
-          : 'Hide gamepad'
-        : hide
-          ? 'Show overlays'
-          : 'Hide overlays',
-    );
-    $('mode').hidden = !allow || s.phone || mode === 'Off';
-    $('mode').disabled = !point();
+    $('hide').hidden = s.paused || !isLayer() || pane === 'test';
     const artworkHidden = pane === 'game' ? hidePad : hide;
+    text('hide', artworkHidden ? 'Show overlays' : 'Hide overlays');
+    $('mode').hidden = !allow || s.paused || s.phone || mode === 'Off';
+    $('mode').disabled = !point();
     $('hide').querySelector('b').textContent = artworkHidden ? '\uF4A0' : '\uF4A1';
     pressed('hide', !artworkHidden);
     text('mode', mode);
@@ -372,8 +404,8 @@ const controls = (() => {
     pressed('touch', mode !== 'Off');
     for (const id of ['keys', 'device', 'game', 'overlays', 'test', 'layouts', 'bindings'])
       pressed(id, pane === id);
-    if (pane === 'overlays') $('help').textContent = 'Overlays · ' + overlayInfo.title;
-    if (pane === 'test') $('help').textContent = 'Test overlays · Input stays in this browser';
+    if (!castPaused && pane === 'overlays') $('help').textContent = 'Overlays · ' + overlayInfo.title;
+    if (!castPaused && pane === 'test') $('help').textContent = 'Test overlays · Input stays in this browser';
     resize();
   }
   for (const id of ['game', 'layouts', 'keys', 'device', 'overlays', 'test', 'bindings']) {
@@ -390,6 +422,8 @@ const controls = (() => {
       open(pane === id && canResume() ? resumePane : toggle(id));
     };
   }
+  // Toggling artwork should not steal the Flutter view's keyboard focus.
+  $('hide').addEventListener('mousedown', e => e.preventDefault());
   $('hide').onclick = () => {
     if (pane === 'game') hidePad = !hidePad;
     else hide = !hide;
@@ -694,27 +728,6 @@ const controls = (() => {
       load();
     }
   }
-  function poll() {
-    if (!s?.live) return;
-    if (pane === 'game' && callback && painted === epoch && unobstructed() && canPad()) {
-      let pad = null;
-      try {
-        pad = Array.from(navigator.getGamepads?.() || []).find((p) => p?.mapping === 'standard');
-      } catch {}
-      if (pad || previousPad) {
-        const values = Array.from({ length: 17 }, (_, i) => pad?.buttons[i]?.value || 0);
-        for (let i = 0; i < 4; i++) {
-          const v = pad?.axes[i] || 0;
-          values.push(Math.abs(v) < 0.12 ? 0 : Math.round(v * 256) / 256);
-        }
-        const key = JSON.stringify(values);
-        if (key !== previousPad)
-          callback(JSON.stringify({ event: 'controller', session: serial, epoch, values }));
-        previousPad = pad ? key : '';
-      }
-    }
-    frame = requestAnimationFrame(poll);
-  }
   function fullLayout(value) {
     release();
     if (!isEditor()) {
@@ -804,6 +817,7 @@ const controls = (() => {
     epoch++;
     s = next;
     previousMask = s.mask;
+    previousPause = false;
     $('toolbar').hidden = false;
     $('reveal').hidden = true;
     $('toolStrip').scrollLeft = 0;
@@ -823,12 +837,10 @@ const controls = (() => {
       if (point() && contacts.size && mode === 'Direct') direct();
       if (point() && buttons) mouse();
     }, 180);
-    frame = requestAnimationFrame(poll);
   }
   function stop() {
     if (immersive) leaveFull();
     clearInterval(repeat);
-    cancelAnimationFrame(frame);
     closePanel();
     resetZoom();
     serial++;

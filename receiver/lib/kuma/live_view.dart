@@ -12,6 +12,7 @@ typedef CastView = ({int texture, double aspect});
 // Import its selected mapping into existing layouts and preserve its
 // other named profiles. The next save persists the combined store.
 Future<void> preparePc(ProfileStore store) async {
+  if (store.physical) return;
   if (store.groups.every(
     (g) => g.settings.pcBindings.containsKey('leftModifier'),
   )) {

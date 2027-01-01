@@ -7,6 +7,7 @@ import '../web_support.dart' show videoCanvasColor, PreviewSlot;
 import 'package:flutter/services.dart';
 
 import 'controller_model.dart';
+import 'physical_pad.dart';
 import 'eden_controls.dart';
 import 'layout_editor.dart';
 import 'live_view.dart';
@@ -119,7 +120,9 @@ class PcTouchTest extends StatefulWidget {
   final bool nativePad;
   final ValueListenable<CastView?> view;
   final Future<void> Function(ControllerProfile) onSave;
+  final String padKey;
   const PcTouchTest({
+    this.padKey = '',
     super.key,
     required this.profile,
     this.nativePad = false,
@@ -131,13 +134,21 @@ class PcTouchTest extends StatefulWidget {
 }
 
 class _PcTouchTestState extends State<PcTouchTest> with WidgetsBindingObserver {
-  late final input = pcInput(widget.profile);
+  late final ControllerInput input = widget.padKey.isEmpty
+      ? pcInput(widget.profile)
+      : ControllerInput(widget.profile);
+  late final PadBinding device;
   final focus = FocusNode();
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     input.addListener(redraw);
+    device = PadBinding(
+      widget.padKey,
+      input,
+      () => mounted && ModalRoute.of(context)?.isCurrent == true,
+    );
   }
 
   @override
@@ -154,6 +165,7 @@ class _PcTouchTestState extends State<PcTouchTest> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     focus.dispose();
     input.removeListener(redraw);
+    device.dispose();
     input.dispose();
     super.dispose();
   }
@@ -195,7 +207,9 @@ class _PcTouchTestState extends State<PcTouchTest> with WidgetsBindingObserver {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Text(
-          widget.nativePad
+          widget.padKey.isNotEmpty
+              ? 'Local test · Press a button or move a stick.'
+              : widget.nativePad
               ? 'USB gamepad · Local test · ${input.physicalKeys.isEmpty ? "Press a mapped key" : input.physicalKeys.map(pcKeyName).join(" + ")}'
               : input.physicalKeys.isEmpty
               ? 'Practice only  ·  No input goes to the phone.'
@@ -238,11 +252,12 @@ class _PcTouchTestState extends State<PcTouchTest> with WidgetsBindingObserver {
                     input: input,
                     onMenu: edit,
                   ),
-                  KeyHints(
-                    widget.profile,
-                    input: input,
-                    nativePad: widget.nativePad,
-                  ),
+                  if (widget.padKey.isEmpty)
+                    KeyHints(
+                      widget.profile,
+                      input: input,
+                      nativePad: widget.nativePad,
+                    ),
                 ],
               ),
             ),

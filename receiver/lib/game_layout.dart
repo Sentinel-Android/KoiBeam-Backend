@@ -515,7 +515,7 @@ class GameTemplates {
     final raw = await controllerChannel.invokeMethod<String>('loadProfiles');
     final store = raw == null || raw.isEmpty
         ? ProfileStore.defaults()
-        : ProfileStore.decode(raw);
+        : ProfileStore.decode(raw).selectDevice('');
     await preparePc(store);
     return GameTemplates(store.profiles[store.selected].copy());
   }

@@ -132,50 +132,6 @@ Future<void> exchange(int session, Map<String, dynamic> m) async {
   }
 }
 
-List<num>? previous;
-void controller(List values) {
-  final input = externalController;
-  if (input == null) {
-    previous = null;
-    return;
-  }
-  bool changed(int n) => previous == null || previous![n] != values[n];
-  const ids = [
-    'south',
-    'east',
-    'west',
-    'north',
-    'l1',
-    'r1',
-    'l2',
-    'r2',
-    'select',
-    'start',
-    'l3',
-    'r3',
-    '',
-    '',
-    '',
-    '',
-    'home',
-  ];
-  for (var i = 0; i < ids.length; i++) {
-    if (ids[i].isNotEmpty && changed(i))
-      input.action(ids[i], (values[i] as num).toDouble());
-  }
-  if (changed(12) || changed(13) || changed(14) || changed(15)) {
-    input.dpad(
-      (values[15] - values[14]).round(),
-      (values[13] - values[12]).round(),
-    );
-  }
-  for (final i in [17, 19]) {
-    if (changed(i) || changed(i + 1))
-      input.stick(i == 17, values[i].toDouble(), values[i + 1].toDouble());
-  }
-  previous = values.cast<num>();
-}
-
 void receive(JSString raw) {
   final m = jsonDecode(raw.toDart) as Map<String, dynamic>;
   final int generation = m['session'];
@@ -191,15 +147,7 @@ void receive(JSString raw) {
     return;
   }
   if (m['epoch'] < epoch) return;
-  if (m['event'] == 'controller') {
-    if (m['epoch'] == epoch &&
-        !CastControls.phone &&
-        current.value['pane'] == 'game')
-      controller(m['values']);
-    return;
-  }
   if (m['epoch'] != epoch) {
-    previous = null;
     epoch = m['epoch'];
     final int ticket = epoch;
     webTouch = m['touch'];
@@ -460,6 +408,7 @@ class _ReceiverState extends State<Receiver> {
               child: Opacity(
                 opacity: m['padActive'] == true ? 1 : .38,
                 child: KoiOverlay(
+                  enabled: m['padActive'] == true,
                   android: true,
                   send: emit,
                   hideOverlays: hidden,
@@ -475,7 +424,11 @@ class _ReceiverState extends State<Receiver> {
             alignment: Alignment.bottomCenter,
             child: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: EdgeInsets.only(
+                  bottom: m['immersive'] == true && m['pointActive'] != true
+                      ? 68
+                      : 12,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

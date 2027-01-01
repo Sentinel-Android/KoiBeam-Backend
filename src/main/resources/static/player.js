@@ -216,14 +216,14 @@ async function compare(s) {
 // Start playback in the viewer's Accept gesture. Tracks remain disabled
 // until the remote peer has confirmed the same session.
 function playCast(s) {
-  if (s !== session || !s.localOK) return;
+  if (s !== session || !s.localOK || s.paused) return;
   const attempt = ++s.playAttempt;
   movie.muted = !s.audio || !!s.paused;
   if (movie.srcObject !== s.stream) movie.srcObject = s.stream;
   movie.play().then(() => {
     if (session === s && s.playAttempt === attempt) s.retryAudio = false;
   }).catch((error) => {
-    if (session !== s || attempt !== s.playAttempt || error.name !== 'NotAllowedError') return;
+    if (session !== s || s.paused || attempt !== s.playAttempt || error.name !== 'NotAllowedError') return;
     // A browser may still require another gesture. Keep video running and
     // retry sound on the next ordinary interaction, without a speaker switch.
     s.retryAudio = true;
@@ -329,9 +329,11 @@ function receive(s, bytes) {
   if (kind === 38 && data.length === 1) {
     controls.release();
     s.paused = data[0] === 1;
-    status(s.paused ? 'Paused by sender' : '');
-    if (s.paused) movie.muted = true;
-    else playCast(s);
+    if (!s.lost) status();
+    if (s.paused) {
+      movie.muted = true;
+      movie.pause();
+    } else playCast(s);
     controls.update();
   }
   if (kind === 36 && data.length === 1) {
@@ -347,7 +349,7 @@ function receive(s, bytes) {
   }
   if (kind === 39 && s.overlays && s.live) controls.overlay(data);
   if (kind === 37 && s.phone) controls.feedback(data[0] || 0);
-  if (kind === 37 && data[0])
+  if (kind === 37 && data[0] && !s.paused && (s.mask & 1))
     $('help').textContent =
       [
         '',
@@ -444,7 +446,7 @@ function makePeer(s, ready) {
       if (s.lost) {
         s.lost = false;
         controls.update();
-        status(s.paused ? 'Paused by sender' : '');
+        status();
       }
     }
   };

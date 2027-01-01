@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'kuma/channel.dart';
 import 'kuma/controller_controls.dart';
 import 'kuma/controller_model.dart';
+import 'kuma/physical_pad.dart';
 import 'kuma/live_view.dart';
 import 'kuma/layout_modes.dart';
 
@@ -13,7 +14,6 @@ import 'package:flutter/foundation.dart';
 
 import 'web_support.dart';
 import 'kuma/keyboard_deck.dart';
-import 'touch.dart';
 
 class MappingPage extends StatelessWidget {
   const MappingPage({super.key, required this.view, this.nativePad = false});
@@ -180,9 +180,10 @@ class KoiOverlay extends StatefulWidget {
     required this.send,
     required this.edit,
     this.nativePad = false,
+    this.enabled = true,
     this.hideOverlays = false,
   });
-  final bool android, nativePad, hideOverlays;
+  final bool android, nativePad, hideOverlays, enabled;
   final Report send;
   final VoidCallback edit;
   @override
@@ -191,54 +192,8 @@ class KoiOverlay extends StatefulWidget {
 
 class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
   ControllerInput? input;
+  PadBinding? device;
   Timer? beat;
-  final starting = <int, Timer>{};
-  Set<int> held = {};
-  void cancelMoves() {
-    for (final task in starting.values) {
-      task.cancel();
-    }
-    starting.clear();
-    held = {};
-  }
-
-  void sendTouch(ControllerInput i, Uint8List packet) {
-    final points = screenActions(i.profile, actions(packet), surface);
-    for (final id in held.difference(points.keys.toSet())) {
-      starting.remove(id)?.cancel();
-    }
-    final layout = surface.width > surface.height
-        ? i.profile.landscape
-        : i.profile.portrait;
-    for (final id in points.keys.toList()) {
-      final stick = id == 65 || id == 66;
-      final name = stick
-          ? (id == 65 ? 'leftStick' : 'rightStick')
-          : id == 60
-          ? 'dpad'
-          : allActions[id - 10];
-      final end = layout[name]?.dragEnd;
-      if (!stick && end == null) continue;
-      if (!held.contains(id)) {
-        starting[id] = Timer(const Duration(milliseconds: 42), () {
-          starting.remove(id);
-          if (mounted && active && held.contains(id)) report();
-        });
-      }
-      if (starting.containsKey(id)) {
-        final center = actionRect(i.profile, name, surface).center;
-        points[id] = Offset(
-          center.dx / surface.width,
-          center.dy / surface.height,
-        );
-      } else if (end != null && !stick) {
-        points[id] = Offset(end.$1, end.$2);
-      }
-    }
-    held = points.keys.toSet();
-    widget.send(68, contacts(points));
-  }
-
   String? error;
   bool active = true;
   final focus = FocusNode(debugLabel: 'KumaKeys cast');
@@ -254,12 +209,13 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.hideOverlays != widget.hideOverlays) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) reclaim();
+        if (!mounted) return;
+        if (widget.hideOverlays) input?.clearLocal(keys: false);
+        reclaim();
       });
     }
   }
 
-  Size surface = Size.zero;
   @override
   void initState() {
     super.initState();
@@ -278,11 +234,25 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
       if (!widget.android || !webTouch) await preparePc(store);
       if (!mounted) return;
       final profile = store.profiles[store.selected].copy();
-      input = widget.android && webTouch ? ControllerInput(profile) : pcInput(profile);
-      externalController = input;
+      if (widget.nativePad) profile.mode = OutputMode.gamepad;
+      input = store.physical || (widget.android && webTouch)
+          ? ControllerInput(profile)
+          : pcInput(profile);
+      if (store.physical) {
+        device = PadBinding(
+          store.padKey,
+          input!,
+          () =>
+              mounted &&
+              widget.enabled &&
+              active &&
+              foreground &&
+              ModalRoute.of(context)?.isCurrent != false,
+        );
+      }
       input!.addListener(change);
       beat = Timer.periodic(const Duration(milliseconds: 160), (_) {
-        if (active) report();
+        if (active && widget.enabled) report();
       });
       setState(() {});
       if (!widget.android) {
@@ -296,7 +266,7 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
   }
 
   void change() {
-    if (active) report();
+    if (active && widget.enabled) report();
     if (mounted) setState(() {});
   }
 
@@ -304,11 +274,7 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
     final i = input!;
     final b = i.packet();
     if (!widget.android) {
-      if (widget.nativePad) {
-        widget.send(65, b);
-      } else {
-        sendTouch(i, b);
-      }
+      if (widget.nativePad) widget.send(65, b);
     } else if (i.profile.mode == OutputMode.keyboard) {
       widget.send(64, b);
     } else {
@@ -321,13 +287,13 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
 
   void release() {
     active = false;
-    cancelMoves();
+    device?.suspend();
     input?.clear();
     if (widget.nativePad) {
       widget.send(65, neutralPad());
       return;
     }
-    widget.send(widget.android ? 72 : 68, Uint8List(0));
+    if (widget.android) widget.send(72, Uint8List(0));
   }
 
   @override
@@ -350,7 +316,7 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     beat?.cancel();
     focus.dispose();
-    if (externalController == input) externalController = null;
+    device?.dispose();
     input?.removeListener(change);
     release();
     input?.dispose();
@@ -370,7 +336,13 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
       autofocus: true,
       onFocusChange: (focus) {
         if (!focus) {
-          release();
+          // A local toolbar can take keyboard focus while the physical
+          // controller continues playing. Route and lifecycle gates still apply.
+          if (device != null && foreground && widget.enabled) {
+            i.clearLocal();
+          } else {
+            release();
+          }
         } else {
           active = true;
         }
@@ -391,7 +363,7 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
         onPointerDown: (_) => reclaim(),
         child: LayoutBuilder(
           builder: (context, box) {
-            surface = box.biggest;
+            if (widget.hideOverlays) return const SizedBox.expand();
             if (!widget.nativePad &&
                 i.profile.style == 'Strato' &&
                 !i.profile.portraitConfigured &&
@@ -403,9 +375,6 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
                 ),
               );
             }
-            if (widget.hideOverlays) {
-              return const SizedBox.expand();
-            }
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -414,7 +383,7 @@ class _KoiOverlayState extends State<KoiOverlay> with WidgetsBindingObserver {
                   input: i,
                   onMenu: widget.edit,
                 ),
-                if (!webTouch)
+                if (!webTouch && device == null)
                   KeyHints(i.profile, input: i, nativePad: widget.nativePad),
               ],
             );

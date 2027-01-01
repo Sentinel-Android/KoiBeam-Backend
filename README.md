@@ -1,11 +1,11 @@
-# KoiBeam signaling and browser receiver 0.3.5
+# KoiBeam signaling and browser receiver 0.3.7
 
 Run this Spring Boot 4.2.1 application as a separate service. It serves the KoiBeam browser client at `/`, a small health response at `/health` and the WebSocket handshake at `/signal`. It has no file listing, storage or upload API. Keep it separate from RakkoDock, including the deployment URL and host key.
 
-## Upgrade to 0.3.5
+## Upgrade to 0.3.7
 
 1. Deploy the complete backend tree to your existing KoiBeam Java 21 service. Keep the same Heroku config vars, host key and domain. The browser UI lives in this service. The JAR already contains the compiled client, including the Flutter runtime assets.
-2. Use KoiBeam 0.3.4 on Android and Windows. Reload the browser page and create a fresh invite.
+2. Use KoiBeam 0.3.5 on Android and Windows. Reload the browser page and create a fresh invite.
 3. USB Gamepad requires an Android sender and a Windows receiver using USB debugging. Overlays work independently of USB through the phone’s Touch grant.
 
 ### Browser controls
@@ -21,11 +21,35 @@ The signaling session identifies the sender. The receiver uses the sender’s na
 
 For **Test overlays**, share a layout from the casting phone with Touch approved. The receiver shows that layout even when artwork is hidden during play. Taps and mapped keys only light up the preview. **Finish test** returns to the earlier selection. On a touch browser, use **Device controls → Open keyboard** for typing.
 
-Pausing controls preserves touch, controller and overlay selections. The affected buttons turn grey, input is released and visible layouts dim. Fullscreen keeps the pause message visible. Keyboard panels and editors close when their permission is suspended. The separate cast pause stops media.
+Pausing controls preserves touch, controller and overlay selections. The affected buttons turn grey, input is released and visible layouts dim. The status area shows which input is paused. Fullscreen moves that message to the bottom of the picture. Keyboard panels and editors close when their permission is suspended. Pausing the cast freezes the frame, mutes audio and places the same centered pause message over the dimmed video in both views. Resuming restores the previous control selection without restoring held keys.
 
 The controller uses the same Eden, Strato and Citra layouts as KoiBeam. Android overlays require Touch and use the phone’s own targets. Key assignments are stored per phone in the browser. Clear site data after using a shared computer. USB controller emulation requires the native USB debugging connection.
 
 The receiver needs a modern browser with H.264, Opus and WebRTC data channels. Interactive Flutter panels use local CanvasKit, WebAssembly and WebGL. A reverse proxy must serve the complete /receiver/ subtree, allow same-origin scripts and WebAssembly compilation, and preserve the application/wasm content type. No external font or rendering CDN is needed. Some browsers limit native fullscreen, reserved keys or pointer lock.
+
+When both are paused, only the casting message appears over the picture. The regular status area still lists the paused input. Resuming the cast first keeps the input pause visible. Resuming input first leaves the cast paused.
+
+### Connected gamepads
+
+Connect the gamepad to the device watching the stream using USB, a wireless adapter or Bluetooth. Enable Gamepad on the sender. No new pairing step is needed in KoiBeam.
+
+| Sender | Receiver | Where to choose a gamepad |
+| --- | --- | --- |
+| Windows | Android app over LAN, Wi-Fi Direct, USB debugging or WebRTC | Layout & mappings |
+| Windows | Desktop or mobile WebRTC browser | Layout & mappings |
+| Android | Windows app over USB debugging with USB Gamepad enabled | Gamepad mappings |
+| Android | WebRTC browser or other native connection | Gamepad unavailable. Phone overlays use Touch independently. |
+
+1. Open **Controller**. Available controllers appear below Eden, Strato and Citra. Connecting one leaves the current selection unchanged. Choose one controller at a time.
+2. **Artwork** starts on Eden. Choose Strato or Citra to change the drawings. Your bindings, profiles and stick settings stay with the selected device. Each style keeps its own layout positions. When Strato asks for a portrait layout, create one or rotate to landscape.
+3. Use **Layout & mappings** to edit a profile and **Test controls** to try buttons and sticks locally. The Windows sender supports gamepad and keyboard output. An Android sender uses USB gamepad reports.
+4. Turn on Gamepad in the viewer. **Hide overlays** hides the drawing while the connected controller keeps working. Pause controls or unplug the gamepad to release its inputs. Centre the sticks and release all buttons after connecting or resuming. Reconnect the selected pad or choose another controller to change devices.
+
+Windows reads Windows.Gaming.Input and Android reads devices recognized as gamepads or joysticks. Raw Windows HID layouts can vary. Test the buttons before playing and remap them as needed. A browser must expose the controller with a standard Gamepad API mapping. Use HTTPS and press a gamepad button with the page focused if the controller is missing. Browser permissions, OS shortcuts and reserved buttons may limit input.
+
+Profiles stay on the receiver. A browser uses site storage and distinguishes identical models by connection order. If your browser or operating system changes a device identifier or you switch between USB and Bluetooth, you may need to select it again or set up a separate profile. The signaling service receives no controller inventory.
+
+To run the controller-specific browser test, set the environment variable KB_TEST_PADS=1 before running test_browser.py as described below. It uses a real local WebRTC session and two simulated standard gamepads in Chromium. Unset it to run the regular browser suite.
 
 ### Editing the receiver
 
@@ -66,7 +90,7 @@ export PUBLIC_ORIGIN=http://127.0.0.1:8080
 java -jar target/koibeam-backend.jar
 ```
 
-The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.5.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
+The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.7.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
 
 For two devices, use a dedicated HTTPS origin at the domain root, e.g. `https://cast.example.org`. Configure the proxy to pass WebSocket upgrades for `/signal`, preserve the host and set the forwarded scheme. Do not expose the underlying HTTP port publicly. Verify the deployment by opening `/health` and looking for `koibeam`, `ok` and protocol 1. Then open `/` in the receiving browser.
 
@@ -110,3 +134,14 @@ The registry uses memory. Many separate hosts can use one instance. One invite a
 The service handles the join code, SDP, ICE candidates and temporary relay credentials. Screen video, playback audio and input travel over WebRTC. Use a trusted server, especially when it supplies the browser code. Keep tokens, WebSocket message bodies and invite links out of logs. The service enforces origin checks, message size and connection limits, an upgrade limit of 40 per minute per source IP and a 10-second limit for a new socket to request a role. Shared proxy addresses can hit the connection limit.
 
 The seven backend integration tests exercise the live HTTP and WebSocket endpoints, including concurrent rooms, one-use and expired invites, direction checks, browser restrictions, credentials, the ICE settings delivered to both peers and relay requirements. Four more tests cover ICE defaults, both URL formats, relay credentials and invalid configurations. For complete transport tests, see the app source archive under `rtc` and `tools/test_browser.py`.
+
+### Checking the browser against the native receivers
+
+Run the updated browser checks in this backend from a KoiBeam app source directory with its Linux RTC library built. Install Playwright for Python, Chromium, FFmpeg and Java 21. Set `KB_CHROME` if Chromium is installed outside Playwright. Set `KB_LIB` for an alternative path to `libkoirtc.so`.
+
+```sh
+export KOIBEAM_JAR=/absolute/path/to/KoiBeam-Backend-0.3.7.jar
+python3 /absolute/path/to/backend/receiver/tools/test_browser.py
+```
+
+This starts a temporary loopback server. It checks both pause orders and both resume orders in normal and fullscreen views, including partial input pauses from Windows and view-only connections.

@@ -573,6 +573,59 @@ class InputProfile {
 }
 
 class ProfileStore {
+  // An empty key is the original bank of virtual controllers. Inactive
+  // banks contain plain profile payloads, never other banks.
+  String padKey = '', padName = '';
+  bool get physical => padKey.isNotEmpty;
+  final _banks = <String, dynamic>{};
+  final _artwork = <String, dynamic>{};
+
+  ProfileStore selectDevice(String key, [String name = '']) {
+    if (key == padKey) return this;
+    final saved = _banks[key];
+    final next = saved != null
+        ? ProfileStore.decode(jsonEncode(saved))
+        : key.isEmpty
+        ? ProfileStore.defaults()
+        : ProfileStore([
+            ControllerProfile.preset('Eden')..name = 'Default layout',
+          ]);
+    next.padKey = key;
+    next.padName = name;
+    next._banks
+      ..addAll(_banks)
+      ..remove(key)
+      ..[padKey] = _payload();
+    return next;
+  }
+
+  // Controller geometry is specific to each renderer. Preserve per-layout
+  // edits for each style while retaining identities and shared input settings.
+  void changeArtwork(String style) {
+    if (!physical ||
+        !layoutModes.contains(style) ||
+        profiles[selected].style == style) {
+      return;
+    }
+    rememberSelection();
+    for (var i = 0; i < profiles.length; i++) {
+      final old = profiles[i];
+      _artwork['${old.style}/${old.id}'] = _geometry(old);
+      final saved = _artwork.remove('$style/${old.id}');
+      final next = saved == null
+          ? ControllerProfile.preset(style)
+          : ControllerProfile.fromJson(saved);
+      profiles[i] = next
+        ..id = old.id
+        ..name = old.name
+        ..sharedSettings = old.sharedSettings;
+    }
+    for (final group in groups) {
+      group.style = style;
+    }
+    rememberSelection();
+  }
+
   /// Kept as a flat index internally for compatibility with controller/editor code.
   /// Membership and all mappings are owned by [groups], never by the flat index.
   final List<ControllerProfile> profiles;
@@ -728,29 +781,41 @@ class ProfileStore {
 
   factory ProfileStore.defaults() =>
       ProfileStore([for (final m in layoutModes) ControllerProfile.preset(m)]);
-  String encode() {
+  Map<String, dynamic> _geometry(ControllerProfile p) {
+    final j = p.toJson();
+    for (final field in [
+      'mode',
+      'bindings',
+      'pcBindings',
+      'gamepadBindings',
+      'leftStick',
+      'rightStick',
+    ]) {
+      j.remove(field);
+    }
+    return j;
+  }
+
+  Map<String, dynamic> _payload() {
     rememberSelection();
-    return jsonEncode({
+    final ids = profiles.map((p) => p.id).toSet();
+    _artwork.removeWhere((key, _) => !ids.contains(key.split('/').last));
+    return {
       'schema': 2,
       'selected': selected,
-      'selectedProfiles': selectedProfiles,
+      'selectedProfiles': Map.of(selectedProfiles),
       'groups': groups.map((g) => g.toJson()).toList(),
-      'profiles': profiles.map((p) {
-        final j = p.toJson();
-        for (final field in [
-          'mode',
-          'bindings',
-          'pcBindings',
-          'gamepadBindings',
-          'leftStick',
-          'rightStick',
-        ]) {
-          j.remove(field);
-        }
-        return j;
-      }).toList(),
-    });
+      'profiles': profiles.map(_geometry).toList(),
+      if (physical) ...{
+        'padKey': padKey,
+        'padName': padName,
+        'artwork': _artwork,
+      },
+    };
   }
+
+  String encode() =>
+      jsonEncode({..._payload(), if (_banks.isNotEmpty) 'devices': _banks});
 
   factory ProfileStore.decode(String value) {
     if (value.isEmpty) return ProfileStore.defaults();
@@ -829,7 +894,7 @@ class ProfileStore {
       }
     }
     for (final mode in layoutModes) {
-      if (!layouts.any((p) => p.style == mode)) {
+      if (j['padKey'] == null && !layouts.any((p) => p.style == mode)) {
         layouts.add(ControllerProfile.preset(mode));
       }
     }
@@ -838,6 +903,16 @@ class ProfileStore {
         : layouts.indexWhere((p) => p.id == oldId);
     if (selected < 0) selected = layouts.indexWhere((p) => p.id == oldId);
     final result = ProfileStore._(layouts, selected < 0 ? 0 : selected, groups);
+    if (j['padKey'] is String && j['padName'] is String) {
+      result.padKey = j['padKey'];
+      result.padName = j['padName'];
+      if (j['artwork'] is Map) {
+        result._artwork.addAll(Map<String, dynamic>.from(j['artwork']));
+      }
+    }
+    if (j['devices'] is Map) {
+      result._banks.addAll(Map<String, dynamic>.from(j['devices']));
+    }
     result._reconcile();
     if (j['selectedProfiles'] is Map) {
       for (final mode in layoutModes) {
@@ -856,8 +931,42 @@ class ControllerInput extends ChangeNotifier {
   final Set<int> physicalKeys = {};
   double lx = 0, ly = 0, rx = 0, ry = 0;
   ControllerInput(this.profile);
+  static const padButtons = [
+    'south',
+    'east',
+    'west',
+    'north',
+    'l1',
+    'r1',
+    'l2',
+    'r2',
+    'select',
+    'start',
+    'l3',
+    'r3',
+    'up',
+    'down',
+    'left',
+    'right',
+    'home',
+  ];
+  final _pad = <String, double>{};
+  List<double>? _sample;
+
+  void physicalSample(List<double>? sample) {
+    if (listEquals(_sample, sample)) return;
+    _sample = sample;
+    _pad.clear();
+    if (sample != null) {
+      for (var n = 0; n < padButtons.length; n++) {
+        _pad[padButtons[n]] = sample[n];
+      }
+    }
+    notifyListeners();
+  }
+
   double value(String id) => math.max(
-    _actions[id] ?? 0,
+    math.max(_actions[id] ?? 0, _pad[id] ?? 0),
     profile.mode == OutputMode.gamepad &&
             physicalKeys.contains(profile.pcBindings[id])
         ? 1
@@ -898,8 +1007,14 @@ class ControllerInput extends ChangeNotifier {
   }
 
   void clear() {
+    _sample = null;
+    _pad.clear();
+    clearLocal();
+  }
+
+  void clearLocal({bool keys = true}) {
     _actions.clear();
-    physicalKeys.clear();
+    if (keys) physicalKeys.clear();
     lx = ly = rx = ry = 0;
     notifyListeners();
   }
@@ -913,10 +1028,14 @@ class ControllerInput extends ChangeNotifier {
       final r = math.max(1, math.sqrt(dx * dx + dy * dy));
       return (dx / r, dy / r);
     }
-    return (left ? profile.leftStick : profile.rightStick).apply(
-      left ? lx : rx,
-      left ? ly : ry,
-    );
+    final settings = left ? profile.leftStick : profile.rightStick;
+    final sample = _sample;
+    final x = left ? lx : rx, y = left ? ly : ry;
+    if (sample != null) {
+      final i = left ? 17 : 19, a = sample[i], b = sample[i + 1];
+      if (a * a + b * b > x * x + y * y) return settings.apply(a, b);
+    }
+    return settings.apply(x, y);
   }
 
   Uint8List packet() {
@@ -935,7 +1054,7 @@ class ControllerInput extends ChangeNotifier {
       }
 
       for (final id in allActions) {
-        bind(id, (_actions[id] ?? 0) > .5);
+        bind(id, value(id) > .5);
       }
       for (final pair in [('left', axis(true)), ('right', axis(false))]) {
         bind('${pair.$1}Left', pair.$2.$1 < -.35);

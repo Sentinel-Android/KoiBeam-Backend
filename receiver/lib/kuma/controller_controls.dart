@@ -25,6 +25,8 @@ import 'package:flutter/foundation.dart';
 export 'eden_controls.dart';
 
 import 'channel.dart';
+import 'pad_platform.dart';
+import 'physical_pad.dart';
 export 'channel.dart' show controllerChannel;
 
 class ControllerPanel extends StatefulWidget {
@@ -45,6 +47,31 @@ class ControllerPanel extends StatefulWidget {
 
 class _ControllerPanelState extends State<ControllerPanel> {
   ProfileStore store = ProfileStore.defaults();
+  Map<String, String> devices = {};
+  Timer? scan;
+  bool scanning = false;
+  Future<void> discover() async {
+    if (!mounted || scanning || ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    scanning = true;
+    Map<String, String> found = {};
+    try {
+      found = await listPads();
+    } catch (_) {
+      // Some platforms do not expose controllers.
+    } finally {
+      scanning = false;
+    }
+    if (mounted && !mapEquals(found, devices)) setState(() => devices = found);
+  }
+
+  @override
+  void dispose() {
+    scan?.cancel();
+    super.dispose();
+  }
+
   bool loading = true;
   String error = '';
   ControllerProfile get profile => store.profiles[store.selected];
@@ -52,6 +79,8 @@ class _ControllerPanelState extends State<ControllerPanel> {
   void initState() {
     super.initState();
     load();
+    WidgetsBinding.instance.addPostFrameCallback((_) => discover());
+    scan = Timer.periodic(const Duration(milliseconds: 650), (_) => discover());
   }
 
   Future<void> load() async {
@@ -113,6 +142,7 @@ class _ControllerPanelState extends State<ControllerPanel> {
         await Navigator.of(context).push(
           castRoute<void>(
             builder: (_) => PcTouchTest(
+              padKey: store.padKey,
               profile: profile.copy(),
               view: widget.view!,
               nativePad: widget.nativePad,
@@ -139,6 +169,7 @@ class _ControllerPanelState extends State<ControllerPanel> {
       await Navigator.of(context).push(
         castRoute(
           builder: (_) => ControllerPlayScreen(
+            padKey: store.padKey,
             profile: profile.copy(),
             session: session,
             preview: preview,
@@ -165,21 +196,65 @@ class _ControllerPanelState extends State<ControllerPanel> {
     summary: 'Controller → Profile → Layout. Profiles share mappings across their saved layouts.',
     selectors: [
       DropdownButtonFormField<String>(
-        key: ValueKey('layout-${profile.style}'),
-        initialValue: profile.style,
-        decoration: const InputDecoration(labelText: 'Controller'),
+        key: ValueKey((store.padKey, profile.style)),
+        isExpanded: true,
+        initialValue: store.physical ? store.padKey : profile.style,
+        decoration: InputDecoration(
+          labelText: 'Controller',
+          helperText: kIsWeb
+              ? 'Press a button on a connected gamepad to make it visible.'
+              : null,
+          helperMaxLines: 2,
+        ),
         items: [
           for (final m in layoutModes)
             DropdownMenuItem(value: m, child: Text(m)),
+          for (final entry in devices.entries)
+            DropdownMenuItem(
+              value: entry.key,
+              child: Text(entry.value, overflow: TextOverflow.ellipsis),
+            ),
+          if (store.physical && !devices.containsKey(store.padKey))
+            DropdownMenuItem(
+              value: store.padKey,
+              enabled: false,
+              child: Text(
+                'Disconnected · ${store.padName}',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
         ],
         onChanged: loading
             ? null
-            : (mode) {
-                if (mode == null) return;
-                setState(() => store.selectLayout(mode));
+            : (id) {
+                if (id == null) return;
+                setState(() {
+                  if (layoutModes.contains(id)) {
+                    store = store.selectDevice('')..selectLayout(id);
+                  } else if (devices.containsKey(id)) {
+                    store = store.selectDevice(id, devices[id]!);
+                  }
+                });
                 save();
               },
       ),
+      if (store.physical) ...[
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: ValueKey(('art', store.padKey, profile.style)),
+          initialValue: profile.style,
+          decoration: const InputDecoration(labelText: 'Artwork'),
+          items: [
+            for (final m in layoutModes)
+              DropdownMenuItem(value: m, child: Text(m)),
+          ],
+          onChanged: (style) {
+            if (style == null) return;
+            setState(() => store.changeArtwork(style));
+            save();
+          },
+        ),
+      ],
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         key: ValueKey('profile-${store.activeProfile.id}'),
@@ -202,7 +277,9 @@ class _ControllerPanelState extends State<ControllerPanel> {
       ),
     ],
     layoutName: profile.name,
-    description: widget.view != null
+    description: store.physical
+        ? 'Use Test controls to check the gamepad locally. Release all buttons and centre both sticks after connecting or resuming. Changing artwork keeps your mappings.'
+        : widget.view != null
         ? widget.nativePad
               ? 'USB gamepad · Assign PC keys to buttons and sticks under Mappings. Test controls is a local preview.'
               : 'Name a profile for each app. Set the PC keys under Mappings. Use Test controls to position buttons over the live cast and try them locally.'
@@ -224,12 +301,14 @@ class _ControllerPanelState extends State<ControllerPanel> {
 
 class ControllerPlayScreen extends StatefulWidget {
   final ControllerProfile profile;
+  final String padKey;
   final int session;
   final bool preview;
   final Future<void> Function(ControllerProfile)? onProfileChanged;
   const ControllerPlayScreen({
     super.key,
     required this.profile,
+    this.padKey = '',
     required this.session,
     this.preview = false,
     this.onProfileChanged,
@@ -241,6 +320,7 @@ class ControllerPlayScreen extends StatefulWidget {
 class _ControllerPlayScreenState extends State<ControllerPlayScreen>
     with WidgetsBindingObserver {
   late final ControllerInput input;
+  late final PadBinding device;
   late ReportPump pump;
   final focus = FocusNode();
   Timer? heartbeat, monitor, rotationTimer;
@@ -269,6 +349,17 @@ class _ControllerPlayScreenState extends State<ControllerPlayScreen>
     session = widget.session;
     input = ControllerInput(widget.profile)..addListener(changed);
     WidgetsBinding.instance.addObserver(this);
+    device = PadBinding(
+      widget.padKey,
+      input,
+      () =>
+          mounted &&
+          active &&
+          foreground &&
+          !editingLayout &&
+          !reflowing &&
+          ModalRoute.of(context)?.isCurrent == true,
+    );
     makePump();
     heartbeat = Timer.periodic(const Duration(milliseconds: 150), (_) {
       if (active) pump.add(input.packet());
@@ -457,6 +548,7 @@ class _ControllerPlayScreenState extends State<ControllerPlayScreen>
     monitor?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     input.removeListener(changed);
+    device.dispose();
     input.dispose();
     focus.dispose();
     if (!widget.preview) {
@@ -762,7 +854,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
       setState(() {
         if (create) {
           store.createProfile(value);
-          if (widget.view != null) {
+          if (widget.view != null && !store.physical) {
             p.pcBindings = Map.of(edenPcKeyboardBindings);
             p.mode = OutputMode.gamepad;
           }
@@ -1063,7 +1155,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
                       padding: const EdgeInsets.all(16),
                       children: [
                         const Text(
-                          'Adjust touch-stick movement. Keyboard mode presses the keys assigned to each direction.',
+                          'Adjust stick movement. Keyboard mode presses the keys assigned to each direction.',
                         ),
                         const SizedBox(height: 16),
                         for (final item in [
@@ -1097,13 +1189,16 @@ class _ProfileEditorState extends State<ProfileEditor> {
                           ),
                           const SizedBox(height: 12),
                         ],
-                        if (widget.view != null)
+                        if (widget.view != null &&
+                            widget.store?.physical != true)
                           PcMappingEditor(
                             profile: p,
                             onChanged: () => setState(() {}),
                           )
                         else
                           PhoneMappings(
+                            physical: widget.store?.physical == true,
+                            gamepadOnly: widget.view != null && !kIsWeb,
                             profile: p,
                             onChanged: () => setState(() {}),
                           ),

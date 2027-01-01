@@ -9,7 +9,7 @@ def cp(name):
     shutil.copy2(app/name,to)
 for n in ['LICENSE','THIRD_PARTY_NOTICES.md','MPL-2.0.txt','DEJAVU-LICENSE.txt','lib/app_version.dart','lib/branding.dart','lib/cast_route.dart','lib/controls.dart','lib/phone_deck.dart','lib/touch.dart','lib/game_layout.dart','lib/game_overlay.dart','lib/game_editor.dart']:
     cp(n)
-for n in ('app_settings','control_options','controller_controls','controller_model','citra_positions','eden_controls','eden_layout','editor_controls','keyboard_deck','keyboard_model','layout_editor','layout_modes','live_view','pc_gamepad_model','pc_touch','phone_mappings','strato_art'):
+for n in ('app_settings','control_options','controller_controls','controller_model','citra_positions','eden_controls','eden_layout','editor_controls','keyboard_deck','keyboard_model','layout_editor','layout_modes','live_view','pc_gamepad_model','pc_touch','phone_mappings','physical_pad','strato_art'):
     cp('lib/kuma/'+n+'.dart')
 for n in ['assets/eden','assets/citra','assets/fonts','third_party']:
     shutil.copytree(app/n,root/n,dirs_exist_ok=True)
@@ -22,11 +22,8 @@ def adapt(path,*pairs):
     f.write_text(text)
 adapt('controls.dart',("import 'usb_gamepad.dart';","import 'web_support.dart';"),
     ('if (!widget.android) await preparePc(store);','if (!widget.android || !webTouch) await preparePc(store);'),
-    ('input = widget.android ? ControllerInput(profile) : pcInput(profile);','''input = widget.android && webTouch ? ControllerInput(profile) : pcInput(profile);
-      externalController = input;'''),
-    ('input?.removeListener(change);','if (externalController == input) externalController = null;\n    input?.removeListener(change);'),
-    ('if (!widget.android && widget.hideOverlays)', 'if (widget.hideOverlays)'),
-    ('if (!widget.android)\n                  KeyHints', 'if (!webTouch)\n                  KeyHints'))
+    ('store.physical || widget.android','store.physical || (widget.android && webTouch)'),
+    ('!widget.android && device == null','!webTouch && device == null'))
 adapt('kuma/keyboard_deck.dart',("import 'dart:io';","import '../web_support.dart';"),
     ('Platform.isWindows','!webTouch'),('Platform.isAndroid','webTouch'),
     ('physical: desktop || !webTouch','physical: !webTouch'),

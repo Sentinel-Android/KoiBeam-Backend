@@ -121,7 +121,10 @@ String phoneKeyName(KeyBinding binding) => [
 class PhoneMappings extends StatelessWidget {
   final ControllerProfile profile;
   final VoidCallback onChanged;
+  final bool gamepadOnly, physical;
   const PhoneMappings({
+    this.gamepadOnly = false,
+    this.physical = false,
     super.key,
     required this.profile,
     required this.onChanged,
@@ -255,30 +258,31 @@ class PhoneMappings extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<OutputMode>(
-          segments: const [
-            ButtonSegment(
-              value: OutputMode.gamepad,
-              icon: Icon(Icons.sports_esports),
-              label: Text('Gamepad'),
-            ),
-            ButtonSegment(
-              value: OutputMode.keyboard,
-              icon: Icon(Icons.keyboard),
-              label: Text('Keyboard'),
-            ),
-          ],
-          selected: {profile.mode},
-          onSelectionChanged: (selection) {
-            profile.mode = selection.single;
-            onChanged();
-          },
-        ),
+        if (!gamepadOnly)
+          SegmentedButton<OutputMode>(
+            segments: const [
+              ButtonSegment(
+                value: OutputMode.gamepad,
+                icon: Icon(Icons.sports_esports),
+                label: Text('Gamepad'),
+              ),
+              ButtonSegment(
+                value: OutputMode.keyboard,
+                icon: Icon(Icons.keyboard),
+                label: Text('Keyboard'),
+              ),
+            ],
+            selected: {profile.mode},
+            onSelectionChanged: (selection) {
+              profile.mode = selection.single;
+              onChanged();
+            },
+          ),
         const SizedBox(height: 16),
         Text(
           keyboard
-              ? 'Choose the key each touch control presses.'
-              : 'Choose the gamepad action each touch control performs.',
+              ? 'Choose the key each control presses.'
+              : 'Choose the gamepad action each control performs.',
         ),
         const SizedBox(height: 16),
         LayoutBuilder(
@@ -294,7 +298,7 @@ class PhoneMappings extends StatelessWidget {
               runSpacing: 12,
               children: [
                 for (final section in phoneMappingSections(
-                  profile.style,
+                  physical ? "Eden" : profile.style,
                 ).entries)
                   SizedBox(
                     width: width,

@@ -355,7 +355,7 @@ footer {
   top: 64px;
   left: 50%;
   transform: translateX(-50%);
-  background: #101c30e0;
+  background: rgb(0 0 0 / 87%);
   color: white;
   padding: 8px 14px;
   font-size: 14px;
@@ -688,6 +688,39 @@ body:has(#appControls.editor) {
   color: #eee;
 }
 #toolbar button[aria-pressed='true']:disabled { background: #555; }
+/* Same two receiver states as Casting.picture on Android and Windows. */
+#viewer:has(#pausedInput:not([hidden])) #access,
+#viewer:has(#castPause:not([hidden])) #help {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+#castPause {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  padding: 0 18px;
+  background: rgb(0 0 0 / 26%);
+  border-radius: 13px;
+}
+.play #castPause { border-radius: 0; }
+#castPause > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 22px;
+  color: white;
+  background: rgb(0 0 0 / 87%);
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+#castPause b { font: 24px/1 KoiIcons; }
 #stage:not(.play) #pausedInput { display: none; }
 #pausedInput {
   pointer-events: none;
@@ -697,14 +730,12 @@ body:has(#appControls.editor) {
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
-  max-width: calc(100% - 32px);
-  padding: 10px 14px;
+  max-width: calc(100% - 24px);
+  padding: 10px;
+  font-size: 14px;
+  line-height: 20px;
   border-radius: 14px;
   text-align: center;
   color: white;
   background: rgb(0 0 0 / 87%);
-}
-#appControls[data-pane='test'] ~ #pausedInput {
-  bottom: auto;
-  top: calc(64px + env(safe-area-inset-top));
 }

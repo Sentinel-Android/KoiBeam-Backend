@@ -176,6 +176,9 @@ class ControllerCanvas extends StatelessWidget {
                   } else if (id.endsWith('Stick')) {
                     final axis = input?.axis(id == 'leftStick');
                     child = TouchStick(
+                      held:
+                          (input?.value(id == 'leftStick' ? 'l3' : 'r3') ?? 0) >
+                          .5,
                       keyboardOffset: axis == null
                           ? Offset.zero
                           : Offset(axis.$1, axis.$2),
@@ -209,6 +212,11 @@ class ControllerCanvas extends StatelessWidget {
                     );
                   } else if (id == 'dpad') {
                     child = TouchDpad(
+                      keyboardOffset: Offset(
+                        (input?.value('right') ?? 0) -
+                            (input?.value('left') ?? 0),
+                        (input?.value('down') ?? 0) - (input?.value('up') ?? 0),
+                      ),
                       citra: citra,
                       slide: profile.dpadSlide,
                       onChanged: (x, y) => input?.dpad(x, y),
@@ -513,6 +521,7 @@ class _TouchStickState extends State<TouchStick> {
                     ? StratoArt(
                         'leftStick',
                         widget.knob.contains('right') ? 'R' : 'L',
+                        pressed: widget.held,
                         alpha: widget.stratoAlpha,
                         backgroundColor: widget.backgroundColor,
                         textColor: widget.textColor,
