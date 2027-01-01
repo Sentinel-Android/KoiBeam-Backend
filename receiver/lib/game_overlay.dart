@@ -108,11 +108,12 @@ class GameLayer extends StatefulWidget {
     required this.layout,
     required this.show,
     this.showKeys = true,
+    this.localTest = false,
     required this.running,
     required this.send,
   });
   final GameLayout layout;
-  final bool show, showKeys, running;
+  final bool show, showKeys, running, localTest;
   final ValueChanged<Map<int, Offset>> send;
   @override
   State<GameLayer> createState() => _GameLayerState();
@@ -125,10 +126,39 @@ class _GameLayerState extends State<GameLayer> with WidgetsBindingObserver {
   bool foreground = true;
   Timer? timer;
   Size size = Size.zero;
+  // Local preview shares hit testing with the phone editor. These pointers
+  // only affect the artwork and are never turned into remote contacts.
+  final preview = <int, GameTarget>{};
+  final axes = <int, Offset>{};
+  final latched = <GameTarget>{};
+
+  void previewAxis(int pointer, Offset position) {
+    final t = preview[pointer];
+    if (t == null || !t.multi) return;
+    final point =
+        (position - offsetAt(t.center, size)) / (size.shortestSide * t.radius);
+    if (t.kind == 'dpad') {
+      double direction(double n) => n.abs() <= .5 ? 0 : n.sign;
+      axes[pointer] = Offset(direction(point.dx), direction(point.dy));
+    } else {
+      final (x, y) = t.stick.apply(point.dx, point.dy);
+      axes[pointer] = Offset(x, y);
+    }
+  }
+
+  void endPreview(PointerEvent event) {
+    if (preview.remove(event.pointer) != null) {
+      setState(() => axes.remove(event.pointer));
+    }
+  }
+
   void release() {
+    preview.clear();
+    axes.clear();
+    latched.clear();
     timer?.cancel();
     timer = null;
-    if (controller.active.isNotEmpty) widget.send({});
+    if (!widget.localTest && controller.active.isNotEmpty) widget.send({});
     controller.clear();
   }
 
@@ -149,7 +179,7 @@ class _GameLayerState extends State<GameLayer> with WidgetsBindingObserver {
     }
     final now = clock.elapsedMilliseconds;
     final sample = controller.sample(now, size);
-    widget.send(sample);
+    if (!widget.localTest) widget.send(sample);
     if (widget.show) setState(() {});
     if (sample.isNotEmpty) {
       timer = Timer(
@@ -169,7 +199,9 @@ class _GameLayerState extends State<GameLayer> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(GameLayer old) {
     super.didUpdateWidget(old);
-    if (old.layout != widget.layout || old.running != widget.running) {
+    if (old.layout != widget.layout ||
+        old.running != widget.running ||
+        old.localTest != widget.localTest) {
       release();
       controller = GameInput(widget.layout);
     }
@@ -232,7 +264,31 @@ class _GameLayerState extends State<GameLayer> with WidgetsBindingObserver {
     },
     child: Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => reclaim(),
+      onPointerDown: (event) {
+        reclaim();
+        if (!widget.localTest || !widget.running || !foreground) return;
+        final t = widget.layout.hit(
+          event.localPosition,
+          size,
+          enabledOnly: true,
+        );
+        if (t == null) return;
+        setState(() {
+          if (t.canToggle && t.toggleMode) {
+            if (!latched.add(t)) latched.remove(t);
+          } else {
+            preview[event.pointer] = t;
+            previewAxis(event.pointer, event.localPosition);
+          }
+        });
+      },
+      onPointerMove: (event) {
+        if (preview[event.pointer]?.multi == true) {
+          setState(() => previewAxis(event.pointer, event.localPosition));
+        }
+      },
+      onPointerUp: endPreview,
+      onPointerCancel: endPreview,
       child: LayoutBuilder(
         builder: (context, c) {
           size = c.biggest;
@@ -240,8 +296,16 @@ class _GameLayerState extends State<GameLayer> with WidgetsBindingObserver {
             child: widget.show
                 ? TargetCanvas(
                     layout: widget.layout,
-                    active: controller.active.keys.toSet(),
-                    deflections: controller.deflections,
+                    active: {
+                      ...controller.active.keys,
+                      ...preview.values,
+                      ...latched,
+                    },
+                    deflections: {
+                      ...controller.deflections,
+                      for (final entry in axes.entries)
+                        preview[entry.key]!: entry.value,
+                    },
                     paused: !widget.running,
                     showKeys: widget.showKeys,
                   )

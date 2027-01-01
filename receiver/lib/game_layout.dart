@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'kuma/channel.dart';
@@ -193,6 +194,29 @@ class GameLayout {
     : items = items ?? [];
   final List<GameTarget> items;
   double opacity;
+  GameTarget? hit(Offset p, Size size, {bool enabledOnly = false}) {
+    double nearest = double.infinity;
+    GameTarget? result;
+    for (final t in items.reversed) {
+      if (enabledOnly && !t.enabled) continue;
+      final box = t.dimensions(size);
+      final center = offsetAt(t.center, size);
+      if (!Rect.fromCenter(
+        center: center,
+        width: math.max(40, box.width),
+        height: math.max(40, box.height),
+      ).contains(p)) {
+        continue;
+      }
+      final distance = (p - center).distance;
+      if (distance < nearest) {
+        nearest = distance;
+        result = t;
+      }
+    }
+    return result;
+  }
+
   bool get hasKeys => items.any((t) => t.enabled && t.keys.any((k) => k != 0));
   Set<int> get used => items.expand((item) => item.keys).toSet();
   void bind(GameTarget target, int index, int key) {

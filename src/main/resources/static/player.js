@@ -303,7 +303,7 @@ function receive(s, bytes) {
     s.allow = !!(s.options & 2);
     s.mask = s.allow ? (s.phone ? 1 : 3) : 0;
     s.audio = !!(s.options & 1);
-    s.overlays = s.phone && s.allow && s.offerOverlays && !!(s.options & 256);
+    s.overlays = s.phone && s.allow && !!(s.options & 256);
     if (!s.phone) s.dc.send(words(magic, 16 | 128));
     compare(s).catch(() => {
       if (s === session) finish('The connection could not be verified.');
@@ -509,8 +509,8 @@ async function signal(s, m) {
       s.established = true;
       s.ws.close();
       if (s.phone) {
-        s.offerOverlays = !mobile();
-        s.dc.send(words(magic, 7, 16 | 128 | 32 | 8 | (s.offerOverlays ? 256 | 1024 : 0)));
+        // Touch browsers also need the current phone layout for local testing.
+        s.dc.send(words(magic, 7, 16 | 128 | 32 | 8 | 256 | 1024));
       }
       break;
   }

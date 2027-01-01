@@ -426,6 +426,7 @@ class _ReceiverState extends State<Receiver> {
                   texture: 0,
                   mode: mode,
                   enabled:
+                      m['pointActive'] == true &&
                       m['mode'] != 'Off' &&
                       pane != 'test' &&
                       pane != 'layouts' &&
@@ -438,8 +439,9 @@ class _ReceiverState extends State<Receiver> {
                     key: ValueKey(wide),
                     layout: book.current(wide),
                     show: !hidden,
-                    showKeys: book.labels(wide),
-                    running: true,
+                    localTest: pane == 'test',
+                    showKeys: pane == 'test' || book.labels(wide),
+                    running: m['pointActive'] == true,
                     send: (points) {
                       if (!valid || pane != 'overlays') return;
                       targets = contacts(points);
@@ -451,22 +453,43 @@ class _ReceiverState extends State<Receiver> {
           ),
         ),
         if (!phone && pane == 'game')
-          KoiOverlay(
-            android: true,
-            send: emit,
-            hideOverlays: hidden,
-            edit: () {
-              if (valid) event({'event': 'layouts'});
-            },
+          ExcludeFocus(
+            excluding: m['padActive'] != true,
+            child: IgnorePointer(
+              ignoring: m['padActive'] != true,
+              child: Opacity(
+                opacity: m['padActive'] == true ? 1 : .38,
+                child: KoiOverlay(
+                  android: true,
+                  send: emit,
+                  hideOverlays: hidden,
+                  edit: () {
+                    if (valid) event({'event': 'layouts'});
+                  },
+                ),
+              ),
+            ),
           ),
         if (pane == 'test')
           Align(
             alignment: Alignment.bottomCenter,
             child: SafeArea(
-              child: FilledButton.tonalIcon(
-                onPressed: close,
-                icon: const Icon(Icons.close),
-                label: const Text('Finish test'),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!book.current(wide).items.any((t) => t.enabled))
+                      const Chip(
+                        label: Text('No controls for this orientation'),
+                      ),
+                    FilledButton.tonalIcon(
+                      onPressed: close,
+                      icon: const Icon(Icons.close),
+                      label: const Text('Finish test'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

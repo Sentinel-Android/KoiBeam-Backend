@@ -1,11 +1,11 @@
-# KoiBeam signaling and browser receiver 0.3.4
+# KoiBeam signaling and browser receiver 0.3.5
 
 Run this Spring Boot 4.2.1 application as a separate service. It serves the KoiBeam browser client at `/`, a small health response at `/health` and the WebSocket handshake at `/signal`. It has no file listing, storage or upload API. Keep it separate from RakkoDock, including the deployment URL and host key.
 
-## Upgrade to 0.3.4
+## Upgrade to 0.3.5
 
 1. Deploy the complete backend tree to your existing KoiBeam Java 21 service. Keep the same Heroku config vars, host key and domain. The browser UI lives in this service. The JAR already contains the compiled client, including the Flutter runtime assets.
-2. Use KoiBeam 0.3.3 on Android and Windows. Reload the browser page and create a fresh invite.
+2. Use KoiBeam 0.3.4 on Android and Windows. Reload the browser page and create a fresh invite.
 3. USB Gamepad requires an Android sender and a Windows receiver using USB debugging. Overlays work independently of USB through the phone’s Touch grant.
 
 ### Browser controls
@@ -15,9 +15,13 @@ The browser receives casts. The sender chooses quality, audio, input permissions
 | Sender | Available controls |
 | --- | --- |
 | Windows | Keyboard, function keys, device and media controls, direct touch, trackpad, zoom, gamepad, layouts, profiles, local testing and pointer lock on compatible desktop browsers |
-| Android | Direct touch, typing, device and media controls. A desktop browser can also activate the phone’s saved overlays, edit key assignments and test them locally. |
+| Android | Direct touch, typing, device and media controls. Test overlays works locally on both touch and desktop browsers. Desktop controls also support editing key assignments and activating the saved overlays. |
 
 The signaling session identifies the sender. The receiver uses the sender’s native keyboard panel with device controls inside it. Only a Windows cast offers F1–F12 and Gamepad. The browser never requests the Android mapped gamepad grant. Touch stays selected when a panel opens. The video remains interactive outside the keyboard or controller when Touch is on. Local tests, mapping editors and menus block remote touches.
+
+For **Test overlays**, share a layout from the casting phone with Touch approved. The receiver shows that layout even when artwork is hidden during play. Taps and mapped keys only light up the preview. **Finish test** returns to the earlier selection. On a touch browser, use **Device controls → Open keyboard** for typing.
+
+Pausing controls preserves touch, controller and overlay selections. The affected buttons turn grey, input is released and visible layouts dim. Fullscreen keeps the pause message visible. Keyboard panels and editors close when their permission is suspended. The separate cast pause stops media.
 
 The controller uses the same Eden, Strato and Citra layouts as KoiBeam. Android overlays require Touch and use the phone’s own targets. Key assignments are stored per phone in the browser. Clear site data after using a shared computer. USB controller emulation requires the native USB debugging connection.
 
@@ -62,7 +66,7 @@ export PUBLIC_ORIGIN=http://127.0.0.1:8080
 java -jar target/koibeam-backend.jar
 ```
 
-The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.4.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
+The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.5.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
 
 For two devices, use a dedicated HTTPS origin at the domain root, e.g. `https://cast.example.org`. Configure the proxy to pass WebSocket upgrades for `/signal`, preserve the host and set the forwarded scheme. Do not expose the underlying HTTP port publicly. Verify the deployment by opening `/health` and looking for `koibeam`, `ok` and protocol 1. Then open `/` in the receiving browser.
 
