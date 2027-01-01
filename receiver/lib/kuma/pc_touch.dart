@@ -138,6 +138,7 @@ class _PcTouchTestState extends State<PcTouchTest> with WidgetsBindingObserver {
       ? pcInput(widget.profile)
       : ControllerInput(widget.profile);
   late final PadBinding device;
+  PadStatus status = PadStatus.waiting;
   final focus = FocusNode();
   @override
   void initState() {
@@ -148,6 +149,9 @@ class _PcTouchTestState extends State<PcTouchTest> with WidgetsBindingObserver {
       widget.padKey,
       input,
       () => mounted && ModalRoute.of(context)?.isCurrent == true,
+      onStatus: (next) {
+        if (mounted) setState(() => status = next);
+      },
     );
   }
 
@@ -208,7 +212,13 @@ class _PcTouchTestState extends State<PcTouchTest> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Text(
           widget.padKey.isNotEmpty
-              ? 'Local test · Press a button or move a stick.'
+              ? switch (status) {
+                  PadStatus.waiting =>
+                    'Local test · Waiting for controller input',
+                  PadStatus.centre => 'Local test · Release buttons and triggers, then centre both sticks',
+                  PadStatus.ready =>
+                    'Local test · Ready · Press a button or move a stick',
+                }
               : widget.nativePad
               ? 'USB gamepad · Local test · ${input.physicalKeys.isEmpty ? "Press a mapped key" : input.physicalKeys.map(pcKeyName).join(" + ")}'
               : input.physicalKeys.isEmpty

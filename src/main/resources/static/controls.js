@@ -80,45 +80,18 @@ const controls = (() => {
   // This bridge never receives an invite, a host token, or a peer connection.
   // The monotonically increasing lease also invalidates delayed key-up callbacks.
   const temporary = new Map();
-  // The Gamepad API exposes model names, not stable hardware serials.
-  // Keep the ordinal of identical pads while connected, even across index gaps.
-  const devices = new Map();
-  function connectedPads() {
-    if (!canPad() || !unobstructed() || (pane !== 'game' && pane !== 'layouts') ||
-        painted !== epoch || !document.hasFocus()) return [];
-    let active;
-    try {
-      active = Array.from(navigator.getGamepads?.() || []).filter(
-        p => p?.connected && p.mapping === 'standard'
-      );
-    } catch { return []; }
-    for (const [index, record] of devices) {
-      if (!active.some(p => p.index === index && p.id === record.id)) devices.delete(index);
-    }
-    return active.map(p => {
-      if (!devices.has(p.index)) {
-        let ordinal = 1;
-        const occupied = Array.from(devices.values());
-        while (occupied.some(d => d.id === p.id && d.ordinal === ordinal)) ordinal++;
-        const name = p.id || 'Gamepad';
-        devices.set(p.index, { id: p.id, ordinal, key: 'web/' + ordinal + '/' + name,
-          label: name + (ordinal > 1 ? ' (' + ordinal + ')' : '') });
-      }
-      return [devices.get(p.index), p];
-    });
-  }
+  const gamepads = new KoiGamepads(
+    () => canPad() && unobstructed() && (pane === 'game' || pane === 'layouts') &&
+      painted === epoch && document.hasFocus(),
+    () => pane === 'layouts' && canPad(),
+    () => epoch,
+  );
   window.kbUI = {
-    pads() {
-      return JSON.stringify(Object.fromEntries(connectedPads().map(([d]) => [d.key, d.label])));
-    },
-    padState(key) {
-      const pair = connectedPads().find(([d]) => d.key === key);
-      if (!pair) return null;
-      const pad = pair[1];
-      const values = Array.from({length:17}, (_,i) => pad.buttons[i]?.value || 0);
-      for (let i=0; i<4; i++) values.push(Math.round((pad.axes[i] || 0)*32767)/32767);
-      return JSON.stringify(values);
-    },
+    pads: () => gamepads.list(),
+    padState: (key, owner) => gamepads.read(key, owner),
+    releasePad: owner => gamepads.release(owner),
+    supportsHid: () => !!gamepads.hid,
+    connectKuma: () => gamepads.connect(),
     read(key) {
       if (temporary.has(key)) return temporary.get(key);
       try {
@@ -274,6 +247,7 @@ const controls = (() => {
     );
   }
   function release() {
+    gamepads.release();
     if (s?.live && s.allow) wire(s.phone ? 68 : 67, u8(), true);
     contacts.clear();
     pinch = null;
@@ -813,6 +787,7 @@ const controls = (() => {
     );
   }
   function start(next) {
+    gamepads.clear();
     serial++;
     epoch++;
     s = next;
@@ -839,6 +814,7 @@ const controls = (() => {
     }, 180);
   }
   function stop() {
+    gamepads.clear();
     if (immersive) leaveFull();
     clearInterval(repeat);
     closePanel();

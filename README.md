@@ -1,11 +1,11 @@
-# KoiBeam signaling and browser receiver 0.3.7
+# KoiBeam signaling and browser receiver 0.3.8
 
 Run this Spring Boot 4.2.1 application as a separate service. It serves the KoiBeam browser client at `/`, a small health response at `/health` and the WebSocket handshake at `/signal`. It has no file listing, storage or upload API. Keep it separate from RakkoDock, including the deployment URL and host key.
 
-## Upgrade to 0.3.7
+## Upgrade to 0.3.8
 
 1. Deploy the complete backend tree to your existing KoiBeam Java 21 service. Keep the same Heroku config vars, host key and domain. The browser UI lives in this service. The JAR already contains the compiled client, including the Flutter runtime assets.
-2. Use KoiBeam 0.3.5 on Android and Windows. Reload the browser page and create a fresh invite.
+2. Keep KoiBeam 0.3.5 on Android and 0.3.6 on Windows. This update changes only the backend and browser client. Reload the browser page and create a fresh invite.
 3. USB Gamepad requires an Android sender and a Windows receiver using USB debugging. Overlays work independently of USB through the phone’s Touch grant.
 
 ### Browser controls
@@ -31,7 +31,7 @@ When both are paused, only the casting message appears over the picture. The reg
 
 ### Connected gamepads
 
-Connect the gamepad to the device watching the stream using USB, a wireless adapter or Bluetooth. Enable Gamepad on the sender. No new pairing step is needed in KoiBeam.
+Connect the gamepad to the device watching the stream using USB, a wireless adapter or Bluetooth. Enable Gamepad on the sender. For browser receivers, activate the HTTPS tab and press a gamepad button.
 
 | Sender | Receiver | Where to choose a gamepad |
 | --- | --- | --- |
@@ -45,11 +45,16 @@ Connect the gamepad to the device watching the stream using USB, a wireless adap
 3. Use **Layout & mappings** to edit a profile and **Test controls** to try buttons and sticks locally. The Windows sender supports gamepad and keyboard output. An Android sender uses USB gamepad reports.
 4. Turn on Gamepad in the viewer. **Hide overlays** hides the drawing while the connected controller keeps working. Pause controls or unplug the gamepad to release its inputs. Centre the sticks and release all buttons after connecting or resuming. Reconnect the selected pad or choose another controller to change devices.
 
-Windows reads Windows.Gaming.Input and Android reads devices recognized as gamepads or joysticks. Raw Windows HID layouts can vary. Test the buttons before playing and remap them as needed. A browser must expose the controller with a standard Gamepad API mapping. Use HTTPS and press a gamepad button with the page focused if the controller is missing. Browser permissions, OS shortcuts and reserved buttons may limit input.
+### KumaKeys and non-standard gamepads on desktop and mobile browsers
+
+1. Pair the device running KumaKeys with the device running the browser. Open the controller in Gamepad mode in KumaKeys. Start a Windows cast with Gamepad enabled. Open **Layout & mappings** in the browser and press and release a button. Look under **Controller** for KumaKeys or the paired device name.
+2. Standard controllers keep their existing mappings. For unlabelled controllers the browser receiver estimates button and axis order. Release all controls before opening **Test controls**. For an incorrect layout choose **Set up controller**. Select **KumaKeys** for its 16-button layout or **Generic** for sequential buttons. To learn a different layout, choose **Clear all**, tap each row, then press a button or move a stick in the requested direction. Tap **Save** and test again. **Automatic** reapplies the estimated layout. These input assignments stay separate from artwork, game actions and keyboard mappings.
+3. If KumaKeys is missing or cannot send usable values, try **Connect KumaKeys via HID** where available. Choose the paired gamepad in the browser permission prompt. Select **KumaKeys · HID** under **Controller**. This optional path reads KumaKeys gamepad report 2 only. The connection closes when the cast ends. The site may require permission again for a new session.
+4. A successful Bluetooth pairing alone does not guarantee browser access. The site can use only controllers exposed through the Gamepad API or, for KumaKeys, a compatible WebHID gamepad collection. A keyboard-only connection is insufficient. If neither path is available, use the native receiver where supported. The browser does not install a driver or request keyboard HID access.
 
 Profiles stay on the receiver. A browser uses site storage and distinguishes identical models by connection order. If your browser or operating system changes a device identifier or you switch between USB and Bluetooth, you may need to select it again or set up a separate profile. The signaling service receives no controller inventory.
 
-To run the controller-specific browser test, set the environment variable KB_TEST_PADS=1 before running test_browser.py as described below. It uses a real local WebRTC session and two simulated standard gamepads in Chromium. Unset it to run the regular browser suite.
+Run the browser tests described below with KB_TEST_PADS set to 1 for standard devices, raw for a non-standard KumaKeys layout and custom mapping, or hid for a simulated HID-only device on desktop Chromium. These use simulated hardware with a real local WebRTC connection. Unset the variable for the regular suite. From the backend root run `node receiver/tools/test_gamepads.cjs` and `dart receiver/tools/test_raw_pad.dart` for isolated input tests.
 
 ### Editing the receiver
 
@@ -90,7 +95,7 @@ export PUBLIC_ORIGIN=http://127.0.0.1:8080
 java -jar target/koibeam-backend.jar
 ```
 
-The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.7.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
+The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.8.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
 
 For two devices, use a dedicated HTTPS origin at the domain root, e.g. `https://cast.example.org`. Configure the proxy to pass WebSocket upgrades for `/signal`, preserve the host and set the forwarded scheme. Do not expose the underlying HTTP port publicly. Verify the deployment by opening `/health` and looking for `koibeam`, `ok` and protocol 1. Then open `/` in the receiving browser.
 
@@ -140,7 +145,7 @@ The seven backend integration tests exercise the live HTTP and WebSocket endpoin
 Run the updated browser checks in this backend from a KoiBeam app source directory with its Linux RTC library built. Install Playwright for Python, Chromium, FFmpeg and Java 21. Set `KB_CHROME` if Chromium is installed outside Playwright. Set `KB_LIB` for an alternative path to `libkoirtc.so`.
 
 ```sh
-export KOIBEAM_JAR=/absolute/path/to/KoiBeam-Backend-0.3.7.jar
+export KOIBEAM_JAR=/absolute/path/to/KoiBeam-Backend-0.3.8.jar
 python3 /absolute/path/to/backend/receiver/tools/test_browser.py
 ```
 

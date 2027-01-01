@@ -961,6 +961,7 @@ class ControllerInput extends ChangeNotifier {
       for (var n = 0; n < padButtons.length; n++) {
         _pad[padButtons[n]] = sample[n];
       }
+      if (sample.length == 22) _pad['capture'] = sample[21];
     }
     notifyListeners();
   }

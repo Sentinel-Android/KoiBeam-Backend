@@ -62,3 +62,36 @@ adapt('kuma/live_view.dart', ('              style: const TextStyle(', """      
 for n in ['kuma/pc_touch.dart','kuma/layout_editor.dart']:
     adapt(n, ('show videoCanvasColor;', 'show videoCanvasColor, PreviewSlot;'),
       ('if (video != null) const SizedBox.expand(),', 'if (video != null) const PreviewSlot(),'))
+# Browser-only input setup lives below the native test and layout buttons.
+adapt('kuma/editor_controls.dart',
+    ('    this.openButton,','    this.openButton,\n    this.inputOptions,'),
+    ('final Widget? openButton;', 'final Widget? openButton, inputOptions;'),
+    ('          if (error.isNotEmpty)\n            Padding(', '          ?inputOptions,\n          if (error.isNotEmpty)\n            Padding('))
+adapt('kuma/controller_controls.dart',
+    ("import 'pad_platform.dart';", "import 'pad_platform.dart';\nimport 'web_pad_options.dart';"),
+    ('    openButton: widget.connected', '''    inputOptions: WebPadOptions(padKey: store.padKey, devices: devices, refresh: discover),
+    openButton: widget.connected'''),
+    ('  late final PadBinding device;', '  late final PadBinding device;\n  PadStatus status = PadStatus.waiting;'),
+    ('          ModalRoute.of(context)?.isCurrent == true,\n    );','''          ModalRoute.of(context)?.isCurrent == true,
+      onStatus: (next) {
+        if (mounted) setState(() => status = next);
+      },
+    );'''),
+    ('            if (!active && !reflowing && !editingLayout)', '''            if (active && widget.preview && widget.padKey.isNotEmpty)
+              Positioned(
+                left: 0, right: 0, bottom: 8,
+                child: IgnorePointer(child: Center(child: Material(
+                  color: Colors.black87,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Text(switch (status) {
+                      PadStatus.waiting => 'Local test · Waiting for controller input',
+                      PadStatus.centre => 'Release buttons and triggers, then centre both sticks',
+                      PadStatus.ready => 'Local test · Ready',
+                    }, style: const TextStyle(color: Colors.white)),
+                  ),
+                ))),
+              ),
+            if (!active && !reflowing && !editingLayout)'''))
+adapt('kuma/physical_pad.dart',
+    ('await readPad(key, owner);', 'await readPad(key, owner, armed: _armed);'))

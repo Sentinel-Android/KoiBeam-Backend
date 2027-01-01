@@ -208,7 +208,7 @@ def exercise(browser, direction, touch, grant=True, fallback=False, mapped=False
             )
             page.wait_for_timeout(500)
 
-        if os.environ.get("KB_TEST_PADS") == "1":
+        if os.environ.get("KB_TEST_PADS") in ("1", "raw", "hid"):
             page.evaluate("""() => {
             window.mockPad=(index,button=-1,dx=0,trigger=0)=>({
               mapping:'standard',connected:true,index,id:'Koi Test Pad',
@@ -218,6 +218,15 @@ def exercise(browser, direction, touch, grant=True, fallback=False, mapped=False
             window.pollCount=0;
             Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>{window.pollCount++;return window.pads}})
             }""")
+            raw=os.environ.get("KB_TEST_PADS")=="raw"
+            if raw:
+                page.evaluate("""() => {
+                  window.mockPad=(index,button=-1,dx=0,trigger=0)=>({
+                    mapping:'',connected:true,index,id:'KumaKeys',
+                    buttons:Array.from({length:16},(_,i)=>({value:i===[0,1,3,4,6,7,8,9,10,11,13,14][button]?1:0})),
+                    axes:[dx,0,2*trigger-1,0,-dx,-1,0,0,0,9/7]});
+                  window.pads=[mockPad(0),mockPad(1)];
+                }""")
             page.wait_for_timeout(350)
             assert page.evaluate("window.pollCount") == 0
             if direction=="pc":
@@ -226,6 +235,42 @@ def exercise(browser, direction, touch, grant=True, fallback=False, mapped=False
                 painted("layouts")
                 await_condition("window.pollCount > 0")
                 page.wait_for_timeout(400)
+                if os.environ.get("KB_TEST_PADS")=="hid":
+                    page.evaluate("""() => {
+                      window.pads=[];
+                      window.hidTest=Object.assign(new EventTarget(),{vendorId:123,productId:456,
+                        open:async()=>{hidTest.opened=true}, close:async()=>{hidTest.opened=false},
+                        collections:[{usagePage:1,usage:5,inputReports:[{reportId:2,
+                          items:[[1,16],[4,1],[4,1,true],[16,4],[8,2]].map(([reportSize,reportCount,isConstant])=>({reportSize,reportCount,isConstant}))}]}]});
+                      navigator.hid.requestDevice=async()=>{window.activeGesture=navigator.userActivation.isActive;return [hidTest]};
+                      window.nextReport=new DataView(new ArrayBuffer(13));
+                      nextReport.setUint8(2,8);
+                      window.repeat=setInterval(()=>{if(hidTest.opened)hidTest.dispatchEvent(Object.assign(new Event('inputreport'),{reportId:2,data:nextReport}))},80);
+                    }""")
+                    page.wait_for_timeout(1150)
+                    page.mouse.click(364,490)
+                    page.wait_for_timeout(950)
+                    assert page.evaluate("window.activeGesture && hidTest.opened")
+                    page.mouse.click(635,190)
+                    page.wait_for_timeout(480)
+                    page.mouse.click(445,334)
+                    page.wait_for_timeout(630)
+                    assert page.evaluate("JSON.parse(localStorage.getItem('koibeam.v1.controllers-pc-keys')).padKey")=="hid/123/456/1"
+                    page.mouse.click(25,27)
+                    page.wait_for_selector("#game")
+                    page.click("#game")
+                    painted("game")
+                    page.wait_for_timeout(750)
+                    page.evaluate("() => {nextReport.setUint16(0,0x8008,true);nextReport.setUint8(2,7);nextReport.setUint8(11,128)}")
+                    read(65,lambda b:len(b)==21 and struct.unpack("<HBhhhhBB",b[:13])==(0x8008,7,0,0,0,0,128,0))
+                    page.evaluate("clearInterval(repeat)")
+                    read(65,lambda b:len(b)==21 and struct.unpack("<HBhhhhBB",b[:13])==(0,8,0,0,0,0,0,0))
+                    page.click("#end")
+                    page.wait_for_selector("#join")
+                    assert page.evaluate("!hidTest.opened")
+                    assert not errors,errors
+                    print("PASS HID-only controller, gesture, report, timeout and cleanup")
+                    return
                 # Open the Controller dropdown and select the second physical pad.
                 page.mouse.click(450 if touch else 635, 190)
                 page.wait_for_timeout(460)
@@ -234,8 +279,22 @@ def exercise(browser, direction, touch, grant=True, fallback=False, mapped=False
                 scope="koibeam.v1.controllers-pc-"+("touch" if touch else "keys")
                 def saved():
                     return page.evaluate("key=>JSON.parse(localStorage.getItem(key))",scope)
-                assert saved()["padKey"]=="web/2/Koi Test Pad"
+                assert saved()["padKey"]==("raw/2/KumaKeys" if raw else "web/2/Koi Test Pad")
                 assert saved()["profiles"][0]["style"]=="Eden"
+                if raw and not touch:
+                    # Bind an otherwise unused button and verify the saved
+                    # device-specific assignment in the live game below.
+                    page.mouse.click(340,500)
+                    page.wait_for_timeout(530)
+                    page.mouse.click(480,330)  # North
+                    page.wait_for_timeout(220)
+                    page.evaluate("() => {pads[1].buttons[2].value=1}")
+                    page.wait_for_timeout(250)
+                    page.evaluate("() => {pads[1].buttons[2].value=0}")
+                    page.mouse.click(835,730)
+                    page.wait_for_timeout(460)
+                    assert page.evaluate("JSON.parse(localStorage.getItem('koibeam.v1.input.16.10.raw/2/KumaKeys'))[3][1]")==2
+                    quiet()
                 # Select Citra through the separate Artwork dropdown.
                 page.mouse.click(444,263)
                 page.wait_for_timeout(540)
@@ -265,10 +324,19 @@ def exercise(browser, direction, touch, grant=True, fallback=False, mapped=False
                 recv(lambda v:v[0]==1 and v[2]>0 and v[5]<0 and v[6]==128)
                 page.click("#hide")
                 assert page.locator("#hide").get_attribute("aria-pressed")=="false"
-                page.evaluate("() => {pads[1]=mockPad(1,3)}")
+                if raw and not touch:
+                    page.evaluate("() => {pads[1]=mockPad(1);pads[1].buttons[2].value=1}")
+                else:
+                    page.evaluate("() => {pads[1]=mockPad(1,3)}")
                 recv(lambda v:v[0]==16 and v[2]==0)
                 page.evaluate("() => {pads[1]=null}")
                 recv(lambda v:v==(0,8,0,0,0,0,0,0))
+                if raw:
+                    # Reconnect holding a trigger and a direction. No input
+                    # until a neutral frame, even after the profile reload.
+                    page.evaluate("() => {pads[1]=mockPad(1,4,0,.8);pads[1].axes[9]=-1}")
+                    for _ in range(3):
+                        assert struct.unpack("<HBhhhhBB",read(65)[:13])==(0,8,0,0,0,0,0,0)
                 page.evaluate("() => {pads[1]=mockPad(1)}")
                 page.wait_for_timeout(260)
                 page.evaluate("() => {pads[1]=mockPad(1,4)}")
@@ -663,8 +731,8 @@ try:
             ],
         )
         try:
-            if os.environ.get("KB_TEST_PADS") == "1":
-                for touch in (False, True):
+            if os.environ.get("KB_TEST_PADS") in ("1", "raw", "hid"):
+                for touch in ((False,) if os.environ.get("KB_TEST_PADS")=="hid" else (False, True)):
                     exercise(browser, "pc", touch)
                     exercise(browser, "phone", touch)
             else:

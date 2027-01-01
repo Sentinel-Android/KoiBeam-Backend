@@ -252,6 +252,7 @@ class ControllerMenuCard extends StatelessWidget {
     required this.onTest,
     required this.onSettings,
     this.openButton,
+    this.inputOptions,
     this.error = '',
     this.testLabel = 'Test controls',
     this.settingsLabel = 'Layout & mappings',
@@ -264,7 +265,7 @@ class ControllerMenuCard extends StatelessWidget {
       testLabel,
       settingsLabel;
   final List<Widget> selectors;
-  final Widget? openButton;
+  final Widget? openButton, inputOptions;
   final VoidCallback? onTest, onSettings;
   @override
   Widget build(BuildContext context) => Card(
@@ -303,6 +304,7 @@ class ControllerMenuCard extends StatelessWidget {
               ),
             ],
           ),
+          ?inputOptions,
           if (error.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),

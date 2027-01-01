@@ -26,6 +26,7 @@ export 'eden_controls.dart';
 
 import 'channel.dart';
 import 'pad_platform.dart';
+import 'web_pad_options.dart';
 import 'physical_pad.dart';
 export 'channel.dart' show controllerChannel;
 
@@ -286,6 +287,7 @@ class _ControllerPanelState extends State<ControllerPanel> {
         : profile.mode == OutputMode.keyboard
         ? 'Touch controls press their assigned keyboard keys. Up to six ordinary keys plus modifiers can be held.'
         : 'Use the saved gamepad mappings. Windows falls back to keyboard mappings if its virtual gamepad driver is unavailable.',
+    inputOptions: WebPadOptions(padKey: store.padKey, devices: devices, refresh: discover),
     openButton: widget.connected
         ? FilledButton.icon(
             onPressed: widget.connected && !loading ? () => open() : null,
@@ -321,6 +323,7 @@ class _ControllerPlayScreenState extends State<ControllerPlayScreen>
     with WidgetsBindingObserver {
   late final ControllerInput input;
   late final PadBinding device;
+  PadStatus status = PadStatus.waiting;
   late ReportPump pump;
   final focus = FocusNode();
   Timer? heartbeat, monitor, rotationTimer;
@@ -359,6 +362,9 @@ class _ControllerPlayScreenState extends State<ControllerPlayScreen>
           !editingLayout &&
           !reflowing &&
           ModalRoute.of(context)?.isCurrent == true,
+      onStatus: (next) {
+        if (mounted) setState(() => status = next);
+      },
     );
     makePump();
     heartbeat = Timer.periodic(const Duration(milliseconds: 150), (_) {
@@ -634,6 +640,21 @@ class _ControllerPlayScreenState extends State<ControllerPlayScreen>
                     ],
                   ),
                 ),
+              ),
+            if (active && widget.preview && widget.padKey.isNotEmpty)
+              Positioned(
+                left: 0, right: 0, bottom: 8,
+                child: IgnorePointer(child: Center(child: Material(
+                  color: Colors.black87,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Text(switch (status) {
+                      PadStatus.waiting => 'Local test · Waiting for controller input',
+                      PadStatus.centre => 'Release buttons and triggers, then centre both sticks',
+                      PadStatus.ready => 'Local test · Ready',
+                    }, style: const TextStyle(color: Colors.white)),
+                  ),
+                ))),
               ),
             if (!active && !reflowing && !editingLayout)
               ColoredBox(

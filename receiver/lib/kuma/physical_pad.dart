@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'controller_model.dart';
 import 'pad_platform.dart';
 
+enum PadStatus { waiting, centre, ready }
+
 // A single owner receives samples. Start/reconnect with a neutral controller
 // so a held button from a menu, another session or a pause cannot fire.
 class PadBinding {
@@ -17,7 +19,15 @@ class PadBinding {
   Timer? _timer;
   bool _busy = false, _armed = false, _reading = false, _closed = false;
   int _generation = 0;
-  PadBinding(this.key, this.input, this.enabled) {
+  final ValueChanged<PadStatus>? onStatus;
+  PadStatus _status = PadStatus.waiting;
+  void _setStatus(PadStatus next) {
+    if (_status == next || _closed) return;
+    _status = next;
+    onStatus?.call(next);
+  }
+
+  PadBinding(this.key, this.input, this.enabled, {this.onStatus}) {
     if (key.isNotEmpty) {
       _timer = Timer.periodic(const Duration(milliseconds: 12), (_) => _poll());
     }
@@ -25,6 +35,7 @@ class PadBinding {
 
   void suspend() {
     _generation++;
+    _setStatus(PadStatus.waiting);
     _armed = false;
     if (_reading) {
       _reading = false;
@@ -44,7 +55,7 @@ class PadBinding {
     _reading = _busy = true;
     List<num>? data;
     try {
-      data = await readPad(key, owner);
+      data = await readPad(key, owner, armed: _armed);
     } catch (_) {
       data = null;
     } finally {
@@ -55,19 +66,25 @@ class PadBinding {
       suspend();
       return;
     }
-    if (data == null || data.length != 21 || data.any((v) => !v.isFinite)) {
+    if (data == null ||
+        (data.length != 21 && data.length != 22) ||
+        data.any((v) => !v.isFinite)) {
       _armed = false;
+      _setStatus(PadStatus.waiting);
       input.physicalSample(null);
       return;
     }
     if (!_armed) {
       _armed =
           data.take(17).every((v) => v.abs() < .1) &&
-          data.skip(17).every((v) => v.abs() < .18);
+          data.skip(17).take(4).every((v) => v.abs() < .18) &&
+          (data.length == 21 || data[21].abs() < .1);
+      _setStatus(_armed ? PadStatus.ready : PadStatus.centre);
       return;
     }
     input.physicalSample([
-      for (var i = 0; i < 21; i++) data[i].clamp(i < 17 ? 0 : -1, 1).toDouble(),
+      for (var i = 0; i < data.length; i++)
+        data[i].clamp(i >= 17 && i < 21 ? -1 : 0, 1).toDouble(),
     ]);
   }
 
