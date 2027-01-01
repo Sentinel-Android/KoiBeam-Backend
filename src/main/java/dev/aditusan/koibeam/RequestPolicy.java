@@ -53,7 +53,7 @@ final class RequestPolicy extends OncePerRequestFilter {
             }
         }
         res.setHeader("Permissions-Policy", "camera=(), microphone=(), display-capture=(), geolocation=()");
-        res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' " +
+        res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' " +
                 expected.replaceFirst("^http","ws") + "; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
                 + "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
         chain.doFilter(req, res);

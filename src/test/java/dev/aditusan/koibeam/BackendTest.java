@@ -45,6 +45,25 @@ class BackendTest {
     }
 
     @Test
+    void receiverIncludesLocalControlsAndRuntime() throws Exception {
+        var page = send(request("/"));
+        for (var id : List.of("overlays", "game", "keys", "device", "layouts", "bindings", "appControls")) {
+            assertTrue(page.body().contains("id=\"" + id + "\""));
+        }
+        var policy = page.headers().firstValue("Content-Security-Policy").orElseThrow();
+        assertTrue(policy.contains("script-src 'self' 'wasm-unsafe-eval'"));
+        assertFalse(policy.contains("'unsafe-eval'"));
+        for (var path : List.of("main.dart.js", "flutter_bootstrap.js", "canvaskit/canvaskit.wasm",
+                "canvaskit/canvaskit.js", "assets/AssetManifest.bin.json", "assets/fonts/MaterialIcons-Regular.otf")) {
+            var res = HTTP.send(request("/receiver/" + path).build(), HttpResponse.BodyHandlers.discarding());
+            assertEquals(200, res.statusCode(), path);
+            if (path.endsWith(".wasm")) {
+                assertTrue(res.headers().firstValue("Content-Type").orElseThrow().startsWith("application/wasm"));
+            }
+        }
+    }
+
+    @Test
     void receiverAndHealthOnly() throws Exception {
         var root = send(request("/"));
         assertEquals(200, root.statusCode());

@@ -1,6 +1,39 @@
-# KoiBeam signaling and browser receiver 0.3.1
+# KoiBeam signaling and browser receiver 0.3.2
 
 Run this Spring Boot 4.2.1 application as a separate service. It serves the KoiBeam browser client at `/`, a small health response at `/health` and the WebSocket handshake at `/signal`. It has no file listing, storage or upload API. Keep it separate from RakkoDock, including the deployment URL and host key.
+
+## Upgrade to 0.3.2
+
+1. Deploy the complete backend tree to your existing KoiBeam Java 21 service. Keep the same Heroku config vars, host key and domain. The browser UI lives in this service. The JAR already contains the compiled client, including the Flutter runtime assets.
+2. Install KoiBeam 0.3.1 on Android and Windows for the full set of changes. Reload the browser page and create a fresh invite. The 0.3.0 apps can still connect. An older phone does not offer the separate browser KumaKeys permission.
+3. For USB overlays, install the new Windows app and choose Phone to PC. The signaling server is not involved in USB, LAN or Wi-Fi Direct.
+
+### Browser controls
+
+The browser is a receiver. The sending app chooses quality, audio, input grants and whether to share its screen. Only share with a trusted receiver. Use **Full screen** for play and the small menu button to access controls. Input starts off. The first tap to dismiss a fullscreen menu is consumed locally.
+
+| Sender | Available controls |
+| --- | --- |
+| Windows | Keyboard, function keys, device and media controls, direct touch, trackpad, zoom, gamepad, layouts, profiles, local testing and pointer lock on compatible desktop browsers |
+| Android | Direct touch, zoom, typing, device and media controls. Desktop browsers can also use the approved phone layout through Overlays, change its keys, test it locally and use a separate KumaKeys mapping when the phone grants it. |
+
+KumaKeys uses the same Eden, Strato and Citra controllers and layout editor as the installed app. On Android hosts it sends mapped touches, with a separate permission on the phone. USB controller emulation is exclusive to the native USB debugging connection. **Overlays** uses phone-defined targets and requires Touch. Its keyboard assignments are isolated per phone installation. Only one mapping mode is active at a time. The browser stores profiles and assignments in local site storage. Clear site data after using a shared PC.
+
+The receiver needs a modern browser with H.264, Opus and WebRTC data channels. Interactive Flutter panels use local CanvasKit, WebAssembly and WebGL. A reverse proxy must serve the complete /receiver/ subtree, allow same-origin scripts and WebAssembly compilation, and preserve the application/wasm content type. No external font or rendering CDN is needed. Some browsers limit native fullscreen, reserved keys or pointer lock.
+
+### Editing the receiver
+
+The Java build uses the included files under src/main/resources/static/receiver. Flutter is only needed to rebuild those files. The editable Dart sources, original assets and notices are under receiver/. Use Flutter 3.47.1 and Dart 3.13.1. Run these commands from the backend root to rebuild the controls and JAR.
+
+```sh
+cd receiver
+flutter pub get
+./tools/build.sh
+cd ..
+./mvnw clean verify
+```
+
+To refresh the shared widgets after changing the native app, run `python3 tools/sync_native.py /absolute/path/to/koibeam` inside receiver/ before the rebuild. This replaces the copied widgets and artwork. Browser adapters are in lib/main.dart, lib/web_support.dart and lib/kuma/channel.dart. The JavaScript shell in src/main/resources/static retains the video, pairing, permission checks, input release and fullscreen behavior. Commit the compiled receiver directory alongside its source. The Java buildpack serves it with no extra buildpack.
 
 ## Fix for 0.3.0 browser invites
 
@@ -27,7 +60,7 @@ export PUBLIC_ORIGIN=http://127.0.0.1:8080
 java -jar target/koibeam-backend.jar
 ```
 
-The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.1.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
+The prebuilt JAR can be started directly with `java -jar KoiBeam-Backend-0.3.2.jar` after setting the environment variables. On Windows use `mvnw.cmd clean verify` to build. The example address is for same-machine tests. HTTP is accepted by the apps only for loopback testing. A phone's loopback address points to the phone itself.
 
 For two devices, use a dedicated HTTPS origin at the domain root, e.g. `https://cast.example.org`. Configure the proxy to pass WebSocket upgrades for `/signal`, preserve the host and set the forwarded scheme. Do not expose the underlying HTTP port publicly. Verify the deployment by opening `/health` and looking for `koibeam`, `ok` and protocol 1. Then open `/` in the receiving browser.
 
@@ -70,4 +103,4 @@ The registry uses memory. Many separate hosts can use one instance. One invite a
 
 The service handles the join code, SDP, ICE candidates and temporary relay credentials. Screen video, playback audio and input travel over WebRTC. Use a trusted server, especially when it supplies the browser code. Keep tokens, WebSocket message bodies and invite links out of logs. The service enforces origin checks, message size and connection limits, an upgrade limit of 40 per minute per source IP and a 10-second limit for a new socket to request a role. Shared proxy addresses can hit the connection limit.
 
-The six backend integration tests exercise the live HTTP and WebSocket endpoints, including concurrent rooms, one-use and expired invites, direction checks, browser restrictions, credentials, the ICE settings delivered to both peers and relay requirements. Four more tests cover ICE defaults, both URL formats, relay credentials and invalid configurations. For complete transport tests, see the app source archive under `rtc` and `tools/test_browser.py`.
+The seven backend integration tests exercise the live HTTP and WebSocket endpoints, including concurrent rooms, one-use and expired invites, direction checks, browser restrictions, credentials, the ICE settings delivered to both peers and relay requirements. Four more tests cover ICE defaults, both URL formats, relay credentials and invalid configurations. For complete transport tests, see the app source archive under `rtc` and `tools/test_browser.py`.

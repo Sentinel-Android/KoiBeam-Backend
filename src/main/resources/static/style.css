@@ -332,9 +332,7 @@ footer {
 }
 #screen,
 #screen *,
-#pad,
-#pad *,
-#mapped {
+#appControls {
   touch-action: none;
   overscroll-behavior: none;
   -webkit-user-select: none;
@@ -350,10 +348,6 @@ footer {
   object-fit: contain;
   pointer-events: none;
   transform-origin: center;
-}
-#mapped {
-  position: absolute;
-  pointer-events: none;
 }
 #signal {
   position: absolute;
@@ -469,60 +463,6 @@ html.play body {
 }
 #reveal:hover {
   opacity: 1;
-}
-#pad {
-  position: absolute;
-  inset: 0 0 70px;
-  pointer-events: none;
-  overflow: hidden;
-  --r: clamp(36px, min(7.6vw, 12vh), 67px);
-}
-.play #pad {
-  bottom: 0;
-}
-#pad .padkey,
-#pad .stick,
-.target {
-  display: grid;
-  place-items: center;
-  transform: translate(-50%, -50%);
-  border: 1.6px solid #fff9;
-  color: white;
-  font-size: 15px;
-  font-weight: 700;
-  border-radius: 50%;
-  background: #151d2d77;
-  position: absolute;
-  text-shadow: 0 1px 2px #0008;
-}
-#pad .padkey,
-#pad .stick {
-  width: var(--r);
-  height: var(--r);
-  pointer-events: auto;
-}
-#pad .stick {
-  width: calc(2 * var(--r));
-  height: calc(2 * var(--r));
-}
-.stick span {
-  display: block;
-  border-radius: 50%;
-  width: 50%;
-  height: 50%;
-  background: #ffffff70;
-  border: 1px solid #fffb;
-}
-.target {
-  font-size: 12px;
-  min-height: 27px;
-  min-width: 27px;
-  padding: 2px;
-  border: 1px solid white;
-}
-#pad .pressed,
-.target.pressed {
-  background: #c93625ce;
 }
 @media (max-width: 760px) {
   header {
@@ -649,28 +589,73 @@ html.play body {
     padding: 18px;
   }
 }
-@media (max-width: 600px) and (orientation: portrait) {
-  #pad {
-    --r: clamp(27px, 8.6vw, 48px);
-  }
-  #pad .padkey {
-    font-size: 12px;
-  }
-}
-#pad {
-  left: env(safe-area-inset-left);
-  right: env(safe-area-inset-right);
-}
-.play #pad {
-  max-height: calc(100dvh - env(safe-area-inset-bottom));
-}
-#stage:has(#drawer:not([hidden])) #pad,
-.play #stage:has(#toolbar:not([hidden])) #pad {
-  visibility: hidden;
-}
 #screen:focus-visible {
   outline: 2px solid var(--primary);
 }
 .play #screen:focus-visible {
   outline: none;
+}
+
+#appControls {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 13px;
+  visibility: hidden;
+  pointer-events: none;
+}
+#appControls.active {
+  visibility: visible;
+  pointer-events: auto;
+}
+#appControls[aria-hidden='true'] * {
+  pointer-events: none !important;
+}
+#appControls.editor {
+  position: fixed;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100dvh !important;
+  z-index: 8;
+  border-radius: 0;
+}
+body:has(#appControls.editor) {
+  overflow: hidden;
+}
+#stage.play #appControls {
+  border-radius: 0;
+}
+#loadingControls {
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--ink);
+  background: var(--surface);
+  padding: 12px 18px;
+  border-radius: 22px;
+  box-shadow: 0 6px 24px #0003;
+}
+#toolbar button {
+  white-space: nowrap;
+}
+#toolbar button[aria-pressed='true'] {
+  border-color: var(--primary);
+}
+#stage:has(#appControls.editor) #reveal {
+  visibility: hidden;
+}
+
+#stage:has(#appControls.editor) #screen {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  width: 100%;
+  height: 100dvh;
+  border-radius: 0;
 }

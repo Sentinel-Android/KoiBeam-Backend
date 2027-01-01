@@ -1,6 +1,11 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const paths = {
+  tune: 'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7ZM13 10h4v4h-4ZM7 16h4v4H7Z',
+  layers: 'm12 3 10 5-10 5L2 8ZM2 12l10 5 10-5M2 16l10 5 10-5',
+  play: 'M6 3v18l14-9Z',
+  eye: 'M2 12Q12-4 22 12Q12 28 2 12Zm7 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+
   theme: 'M12 2a10 10 0 1 0 10 10A7 7 0 0 1 12 2Z',
   cast: 'M2 7V4h20v16H17 M2 12a8 8 0 0 1 8 8 M2 16a4 4 0 0 1 4 4 M2 20h.1',
   shield: 'M12 2 3 6v5q1 8 9 11 8-3 9-11V6L12 2 M8 12l3 3 5-6',
@@ -9,7 +14,8 @@ const paths = {
   close: 'M5 5l14 14 M19 5 5 19',
   menu: 'M4 6h16M4 12h16M4 18h16',
   sound: 'M3 9h4l5-5v16l-5-5H3Z M15 8q4 4 0 8M18 5q7 7 0 14',
-  keyboard: 'M2 5h20v14H2Z M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1 M8 15h8',
+  keyboard:
+    'M2 5h20v14H2Z M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1 M8 15h8',
   pad: 'M8 6h8q4 0 5 5l1 6q0 4-4 1l-3-3H9l-3 3q-4 3-4-1l1-6q1-5 5-5Z M5 11h5M7.5 8.5v5M15 11h.1M18 9h.1',
   phone: 'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2ZM11 19h2',
   mouse: 'M12 2a7 7 0 0 0-7 7v6a7 7 0 0 0 14 0V9a7 7 0 0 0-7-7ZM12 6v4',
@@ -43,6 +49,7 @@ try {
 function paint() {
   const night = theme === 'Dark' || (theme === 'System' && dark.matches);
   document.documentElement.classList.toggle('dark', night);
+  window.kbUI?.refresh();
   $('theme').querySelector('span').textContent = theme;
   document.querySelector('[name=theme-color]').content = night ? '#1c1215' : '#fff4f1';
 }
@@ -176,14 +183,20 @@ function wire(type, data = new Uint8Array(), release = false) {
 }
 async function compare(s) {
   const fingerprint = (description) => {
-    const h = description.sdp.match(/^a=fingerprint:sha-256 ([0-9a-f:]+)/im)?.[1].replaceAll(':', '');
+    const h = description.sdp
+      .match(/^a=fingerprint:sha-256 ([0-9a-f:]+)/im)?.[1]
+      .replaceAll(':', '');
     if (!h || h.length !== 64) throw Error();
     return Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
   };
   const local = fingerprint(s.pc.localDescription),
     host = fingerprint(s.pc.remoteDescription);
   const pre = enc.encode('KoiBeam/1/' + s.direction);
-  const transcript = new Uint8Array([...pre, ...(s.phone ? local : host), ...(s.phone ? host : local)]);
+  const transcript = new Uint8Array([
+    ...pre,
+    ...(s.phone ? local : host),
+    ...(s.phone ? host : local),
+  ]);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', transcript));
   if (s !== session) return;
   const code = Array.from(hash.slice(0, 6), (v) => v.toString(16).padStart(2, '0'))
@@ -266,9 +279,10 @@ function receive(s, bytes) {
     s.hello = true;
     s.options = m.getUint32(s.phone ? 4 : 8);
     s.allow = !!(s.options & 2);
-    s.mask = s.allow ? (s.phone ? 1 : 3) : 0;
+    s.canMap = !!(s.phone && s.allow && s.offerOverlays && s.options & 2048);
+    s.mask = s.allow ? (s.phone && !s.canMap ? 1 : 3) : 0;
     s.audio = !!(s.options & 1);
-    s.overlays = s.allow && s.offerOverlays && !!(s.options & 256);
+    s.overlays = s.phone && s.allow && s.offerOverlays && !!(s.options & 256);
     if (!s.phone) s.dc.send(words(magic, 16 | 128));
     compare(s).catch(() => {
       if (s === session) finish('The connection could not be verified.');
@@ -281,7 +295,8 @@ function receive(s, bytes) {
     connected(s);
     return;
   }
-  if (m.byteLength < 16 || m.byteLength > 24592 || m.getUint32(0) !== m.byteLength - 16) throw Error();
+  if (m.byteLength < 16 || m.byteLength > 24592 || m.getUint32(0) !== m.byteLength - 16)
+    throw Error();
   const kind = m.getUint32(12),
     data = new Uint8Array(bytes, 16);
   s.last = performance.now();
@@ -299,7 +314,7 @@ function receive(s, bytes) {
   }
   if (kind === 36 && data.length === 1) {
     controls.release();
-    s.mask = data[0] & 3;
+    s.mask = data[0] & (s.phone && !s.canMap ? 1 : 3);
     controls.update();
   }
   if (kind === 35 && data[0] === 6) {
@@ -309,6 +324,7 @@ function receive(s, bytes) {
     controls.update();
   }
   if (kind === 39 && s.overlays && s.live) controls.overlay(data);
+  if (kind === 37 && s.phone) controls.feedback(data[0] || 0);
   if (kind === 37 && data[0])
     $('help').textContent =
       [
@@ -394,6 +410,7 @@ function makePeer(s, ready) {
       if (s.live) {
         controls.release();
         s.lost = true;
+        controls.update();
         status('Reconnecting…');
       }
       clearTimeout(s.loss);
@@ -404,6 +421,7 @@ function makePeer(s, ready) {
       clearTimeout(s.loss);
       if (s.lost) {
         s.lost = false;
+        controls.update();
         status(s.paused ? 'Paused by sender' : '');
       }
     }
@@ -453,7 +471,8 @@ async function signal(s, m) {
       await s.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
       for (const c of s.early) await s.pc.addIceCandidate(c);
       const response = await s.pc.createAnswer();
-      if (/m=video 0 /.test(response.sdp)) return finish('This browser cannot receive H.264 video.');
+      if (/m=video 0 /.test(response.sdp))
+        return finish('This browser cannot receive H.264 video.');
       await s.pc.setLocalDescription(response);
       s.send({ type: 'answer', sdp: response.sdp });
       break;
@@ -467,7 +486,7 @@ async function signal(s, m) {
       s.ws.close();
       if (s.phone) {
         s.offerOverlays = !mobile();
-        s.dc.send(words(magic, 7, 16 | 128 | 32 | 8 | (s.offerOverlays ? 256 | 1024 : 0)));
+        s.dc.send(words(magic, 7, 16 | 128 | 32 | 8 | (s.offerOverlays ? 256 | 1024 | 2048 : 0)));
       }
       break;
   }
@@ -475,7 +494,8 @@ async function signal(s, m) {
 $('join').onsubmit = (e) => {
   e.preventDefault();
   const code = $('code').value.replace(/[\s-]/g, '').toUpperCase();
-  if (!/^[A-HJ-NP-Z2-9]{12}$/.test(code)) return note('Enter all 12 characters of your invite code.');
+  if (!/^[A-HJ-NP-Z2-9]{12}$/.test(code))
+    return note('Enter all 12 characters of your invite code.');
   if (!window.RTCPeerConnection || !window.isSecureContext || !crypto.subtle)
     return note('Open this site over HTTPS in a browser with WebRTC support.');
   if (session) return;
@@ -517,9 +537,13 @@ $('join').onsubmit = (e) => {
       if (!s.matched) {
         finish('Could not verify the invite. Check that both devices use the same server URL.');
       } else if (!s.pc?.remoteDescription) {
-        finish('Invite accepted, but the sender disconnected before offering video. Check the server ICE settings and create a new invite.');
+        finish(
+          'Invite accepted, but the sender disconnected before offering video. Check the server ICE settings and create a new invite.',
+        );
       } else {
-        finish('The connection closed during WebRTC setup. Check both networks and create a new invite.');
+        finish(
+          'The connection closed during WebRTC setup. Check both networks and create a new invite.',
+        );
       }
     });
   };

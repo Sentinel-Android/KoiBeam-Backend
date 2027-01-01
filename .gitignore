@@ -18,3 +18,8 @@ target/
 .classpath
 .project
 .settings/
+
+receiver/.dart_tool/
+receiver/build/
+receiver/.flutter-plugins-dependencies
+receiver/tools/__pycache__/
